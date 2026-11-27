@@ -1,0 +1,938 @@
+/* Stile minimale, solo CSS puro. */
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  margin: 0;
+  background: #f0f3f7;
+  color: #1c2733;
+}
+
+header {
+  background: #17567a;
+  color: #fff;
+  padding: 0.75rem 1.5rem;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.topbar-contenuto {
+  max-width: 1460px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.topbar-brand h1 { margin: 0; font-size: 1.25rem; }
+
+.sottotitolo { margin: 0.15rem 0 0; opacity: 0.85; font-size: 0.8rem; }
+
+.topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.topbar-utente {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.86rem;
+}
+
+.badge-utente {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.btn-topbar-logout {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  padding: 0.35rem 0.75rem;
+  font-size: 0.84rem;
+  border-radius: 6px;
+}
+
+.btn-topbar-logout:hover {
+  background: #c62828;
+  border-color: #c62828;
+}
+
+main {
+  max-width: 1460px;
+  margin: 1rem auto 2rem;
+  padding: 0 1.2rem;
+}
+
+/* Layout Web App Desktop Master-Detail a 2 colonne */
+.workspace-desktop {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .workspace-desktop {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sidebar-pazienti {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.sidebar-pazienti .pannello {
+  margin-bottom: 0;
+}
+
+.lista-scrollabile {
+  max-height: calc(100vh - 250px);
+  overflow-y: auto;
+}
+
+#lista-risultati li.attivo {
+  background: #e0f2fe;
+  border-left: 3px solid #17567a;
+  padding-left: 0.6rem;
+}
+
+.area-lavoro {
+  min-width: 0;
+}
+
+.stato-vuoto-lavoro {
+  text-align: center;
+  padding: 3.5rem 2rem;
+  color: #5c6873;
+}
+
+.stato-vuoto-lavoro h2 {
+  color: #17567a;
+  margin-bottom: 0.5rem;
+}
+
+/* Barra header paziente + tab diretti */
+.barra-paziente-attivo {
+  background: #fff;
+  border: 1px solid #d8dfe6;
+  border-radius: 8px;
+  padding: 0.9rem 1.2rem 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.barra-paziente-testata {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.barra-paziente-testata h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #17567a;
+}
+
+.barra-paziente-meta {
+  font-size: 0.84rem;
+  color: #5c6873;
+  margin-top: 0.15rem;
+}
+
+.barra-tab-paziente {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-top: 1px solid #e6ebf0;
+  padding-top: 0.65rem;
+}
+
+.paz-tab-btn {
+  background: #f1f5f9;
+  color: #334155;
+  padding: 0.48rem 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.paz-tab-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.paz-tab-btn.attivo {
+  background: #17567a;
+  color: #fff;
+}
+
+/* Pagine Login & Setup */
+.auth-body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #17567a 0%, #0f3a52 100%);
+  padding: 1.5rem;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 430px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+}
+
+.auth-header h1 {
+  margin: 0;
+  color: #17567a;
+  font-size: 1.5rem;
+}
+
+.auth-header p {
+  margin: 0.35rem 0 1.4rem;
+  color: #5c6873;
+  font-size: 0.9rem;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.btn-auth-submit {
+  width: 100%;
+  margin-top: 0.6rem;
+  padding: 0.7rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.auth-alert {
+  padding: 0.7rem 0.9rem;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  margin-bottom: 1rem;
+}
+
+.auth-alert.errore {
+  background: #fdecea;
+  border: 1px solid #d32f2f;
+  color: #8c1d18;
+}
+
+.auth-alert.avviso {
+  background: #fff8e1;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+}
+
+.auth-footer {
+  margin: 1.3rem 0 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #77828e;
+}
+
+.banner-cambio-pw {
+  background: #fff8e1;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  border-radius: 8px;
+  padding: 0.85rem 1.1rem;
+  margin-bottom: 1rem;
+  font-size: 0.92rem;
+}
+
+.box-qr-2fa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+
+.box-qr-2fa img {
+  width: 170px;
+  height: 170px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.pannello {
+  background: #fff;
+  border: 1px solid #d8dfe6;
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+  margin-bottom: 1rem;
+}
+
+.pannello h2 { margin: 0 0 0.8rem; font-size: 1.05rem; }
+
+/* La classe che nasconde gli elementi: la togliamo/mettiamo da JavaScript. */
+.nascosto { display: none; }
+
+/* Banner di errore globale: visibile solo se il server non risponde. */
+#errore-globale {
+  background: #fdecea;
+  border: 1px solid #d32f2f;
+  color: #8c1d18;
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.riga-ricerca { display: flex; gap: 0.6rem; }
+
+#campo-ricerca {
+  flex: 1;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  font-size: 1rem;
+}
+
+button {
+  padding: 0.55rem 1rem;
+  border: none;
+  border-radius: 6px;
+  background: #17567a;
+  color: #fff;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+button:hover { background: #1d6b97; }
+
+#btn-annulla { background: #8a95a1; }
+#btn-annulla:hover { background: #77828e; }
+
+/* "Crea comunque": arancione = attenzione, stai forzando un avviso. */
+#btn-forza { background: #b3661e; }
+#btn-forza:hover { background: #c97a2f; }
+
+/* "Elimina": rosso = azione pericolosa; piu' acceso quando chiede conferma. */
+#btn-elimina { background: #9c2b23; margin-left: auto; }
+#btn-elimina:hover { background: #b3362c; }
+#btn-elimina.conferma { background: #d32f2f; font-weight: bold; }
+
+/* I form si dispongono su due colonne, cosi' restano compatti anche
+   con tanti campi; su finestre strette tornano a colonna singola. */
+form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.2rem;
+}
+
+@media (max-width: 600px) {
+  form { grid-template-columns: 1fr; }
+}
+
+form label {
+  display: block;
+  margin-bottom: 0.7rem;
+  font-size: 0.9rem;
+}
+
+/* L'indirizzo puo' essere lungo: occupa tutta la riga. */
+form label:has(input[name="indirizzo"]) { grid-column: 1 / -1; }
+
+.azioni-form { grid-column: 1 / -1; }
+
+form input,
+form select,
+form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #b8c2cc;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  font-family: inherit;
+  background: #fff;
+}
+
+form textarea { resize: vertical; }
+
+/* I gruppi del quadro clinico: ogni fieldset occupa tutta la riga e
+   dispone i suoi campi su due colonne. */
+form fieldset {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.2rem;
+  border: 1px solid #d8dfe6;
+  border-radius: 8px;
+  padding: 0.6rem 1rem 0.4rem;
+  margin: 0 0 0.9rem;
+}
+
+form legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #17567a;
+  padding: 0 0.4rem;
+}
+
+/* I campi lunghi (note, esami) occupano tutta la riga. */
+form label.larga { grid-column: 1 / -1; }
+
+/* Il contenitore delle sezioni generate dalla maschera. */
+.larga-griglia { grid-column: 1 / -1; }
+
+/* Blocco visite dentro la scheda paziente. */
+#blocco-visite {
+  border-top: 1px solid #e6ebf0;
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+}
+
+#blocco-visite h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+
+#lista-visite { list-style: none; margin: 0 0 0.8rem; padding: 0; }
+
+#lista-visite li {
+  padding: 0.5rem 0.4rem;
+  border-bottom: 1px solid #e6ebf0;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+#lista-visite li:hover { background: #eef4f9; }
+
+#lista-visite .dettagli {
+  display: block;
+  font-size: 0.82rem;
+  color: #5c6873;
+}
+
+#btn-elimina-visita { background: #9c2b23; margin-left: auto; }
+#btn-elimina-visita:hover { background: #b3362c; }
+#btn-elimina-visita.conferma { background: #d32f2f; font-weight: bold; }
+
+.facoltativo { color: #77828e; font-weight: normal; }
+
+.azioni-form { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem; }
+
+#lista-risultati { list-style: none; margin: 0; padding: 0; }
+
+#lista-risultati li {
+  padding: 0.6rem 0.4rem;
+  border-bottom: 1px solid #e6ebf0;
+  cursor: pointer; /* il risultato e' cliccabile: apre la scheda */
+  border-radius: 4px;
+}
+
+#lista-risultati li:hover { background: #eef4f9; }
+
+.info-scheda {
+  font-size: 0.82rem;
+  color: #5c6873;
+  margin: 0 0 0.9rem;
+  word-break: break-all;
+}
+
+#lista-risultati li:last-child { border-bottom: none; }
+
+#lista-risultati .dettagli {
+  display: block;
+  font-size: 0.82rem;
+  color: #5c6873;
+  margin-top: 0.15rem;
+  word-break: break-all; /* gli UUID sono lunghi: vanno a capo se serve */
+}
+
+#messaggio.ok, #messaggio-scheda.ok, #messaggio-clinica.ok, #messaggio-neuro.ok, #messaggio-visita.ok { color: #1d7a3d; }
+#messaggio.errore, #messaggio-scheda.errore, #messaggio-clinica.errore, #messaggio-neuro.errore, #messaggio-visita.errore { color: #b3261e; }
+
+/* Scale Cliniche */
+.blocco-scala {
+  background: #f7f9fc;
+  border: 1px dashed #b8c2cc;
+  border-radius: 8px;
+  padding: 1.2rem;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
+
+.blocco-scala h4 {
+  margin: 0 0 0.8rem 0;
+  color: #17567a;
+  font-size: 1.05rem;
+  border-bottom: 2px solid #17567a;
+  padding-bottom: 0.3rem;
+}
+
+.griglia-scala {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem 1.5rem;
+}
+
+@media (max-width: 768px) {
+  .griglia-scala {
+    grid-template-columns: 1fr;
+  }
+}
+
+.riga-scala-voce {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px dotted #e6ebf0;
+}
+
+.riga-scala-voce span {
+  font-weight: 500;
+  color: #2c3e50;
+  padding-right: 1rem;
+}
+
+.riga-scala-voce select {
+  width: 130px;
+  margin-top: 0;
+  padding: 0.3rem 0.5rem;
+}
+
+.totale-scala {
+  margin-top: 1rem;
+  padding: 0.6rem 1rem;
+  background: #eef7ee;
+  border: 1px solid #cce8cc;
+  border-radius: 6px;
+  color: #1b5e20;
+  font-size: 0.95rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.totale-scala-valore {
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+/* Stili per Frasi Ricorrenti (Step F) */
+.contenitore-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+}
+
+.contenitore-textarea textarea {
+  margin-top: 0;
+}
+
+.select-frasi-ricorrenti {
+  font-size: 0.82rem;
+  padding: 0.3rem 0.5rem;
+  background: #f0f4f8;
+  color: #17567a;
+  border: 1px solid #b8c2cc;
+  border-radius: 4px;
+  cursor: pointer;
+  width: 100%;
+}
+
+.select-frasi-ricorrenti:hover {
+  background: #e1e8f0;
+}
+
+/* Stili per Esportazione Word (Step E) */
+#blocco-esportazione fieldset {
+  background: #fbfbfc;
+  border: 1px solid #c2cbd6;
+  border-radius: 8px;
+  margin: 1.5rem 0;
+  padding: 1rem;
+}
+
+#blocco-esportazione legend {
+  font-weight: bold;
+  color: #17567a;
+}
+
+.riga-esportazione {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.riga-esportazione label {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.riga-esportazione select {
+  margin-top: 0.25rem;
+}
+
+#btn-esporta-word {
+  background: #2e7d32;
+  white-space: nowrap;
+}
+
+#btn-esporta-word:hover {
+  background: #1b5e20;
+}
+
+/* Navigazione Principale (Fase 2) */
+.nav-principale {
+  display: flex;
+  background: #17567a;
+  border-radius: 8px 8px 0 0;
+  margin-bottom: 0.5rem;
+  overflow: hidden;
+}
+
+.tab-link {
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: #d9eef9;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.2s ease;
+  border-radius: 6px;
+  margin: 0;
+}
+
+.tab-link:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.tab-link.attivo {
+  background: #fff;
+  color: #17567a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
+/* Sotto Navigazione Impostazioni */
+.sub-nav-impostazioni {
+  display: flex;
+  background: #e2e8f0;
+  border-radius: 6px;
+  margin-bottom: 1.5rem;
+  padding: 0.25rem;
+  gap: 0.25rem;
+}
+
+.sub-tab-link {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #475569;
+  padding: 0.6rem 1rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  border-radius: 4px;
+  margin: 0;
+}
+
+.sub-tab-link:hover {
+  background: rgba(255, 255, 255, 0.5);
+  color: #0f172a;
+}
+
+.sub-tab-link.attivo {
+  background: #fff;
+  color: #17567a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* Tabelle per Grafici ed Associazioni */
+.tabella-andamento {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+  font-size: 0.92rem;
+  background: #fff;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+.tabella-andamento th, 
+.tabella-andamento td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.tabella-andamento th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+  border-bottom: 2px solid #e2e8f0;
+}
+
+.tabella-andamento tbody tr:hover {
+  background: #f8fafc;
+}
+
+.tabella-andamento textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 0.4rem;
+  font-family: inherit;
+  font-size: 0.88rem;
+  resize: vertical;
+}
+
+.tabella-andamento textarea:focus {
+  border-color: #2075a6;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(32, 117, 166, 0.15);
+}
+
+/* Stili gestione PDF e pulsanti al volo */
+#lista-allegati-pdf li a:hover {
+  text-decoration: underline !important;
+  color: #1565c0 !important;
+}
+
+.btn-salva-frase-al-volo:hover {
+  background: #334155 !important;
+}
+
+#lista-templates-impostazioni li {
+  font-size: 0.95rem;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+/* Checkbox chip per selezioni multiple nel quadro clinico */
+form input[type="checkbox"] {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.gruppo-checkbox {
+  grid-column: 1 / -1;
+  margin-bottom: 0.75rem;
+}
+
+.gruppo-checkbox .etichetta-gruppo {
+  display: block;
+  font-size: 0.9rem;
+  margin-bottom: 0.35rem;
+  color: #1c2733;
+}
+
+.lista-chip-checkbox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.chip-checkbox {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.35rem;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.85rem !important;
+  margin-bottom: 0 !important;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chip-checkbox:hover {
+  background: #e2e8f0;
+}
+
+.chip-checkbox:has(input:checked) {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+  font-weight: 600;
+}
+
+/* Badge calcolo BMI live */
+.badge-bmi {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.88rem;
+  margin-bottom: 0.7rem;
+}
+
+/* Modulo Neurofisiologia (ENG/EMG/PEM/PESS) */
+#btn-neurofisiologia {
+  background: #00796b;
+}
+#btn-neurofisiologia:hover {
+  background: #00695c;
+}
+
+.sub-nav-neuro {
+  display: flex;
+  flex-wrap: wrap;
+  background: #e2e8f0;
+  border-radius: 6px;
+  padding: 0.25rem;
+  gap: 0.25rem;
+  margin: 0.8rem 0 1rem;
+}
+
+.neuro-tab-btn {
+  flex: 1;
+  min-width: 120px;
+  background: transparent;
+  color: #475569;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  border-radius: 4px;
+}
+
+.neuro-tab-btn:hover {
+  background: rgba(255, 255, 255, 0.6);
+  color: #0f172a;
+}
+
+.neuro-tab-btn.attivo {
+  background: #fff;
+  color: #00796b;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.tabella-neuro-wrapper {
+  overflow-x: auto;
+  border: 1px solid #d8dfe6;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.tabella-neuro {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.tabella-neuro th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 600;
+  padding: 0.5rem 0.45rem;
+  text-align: left;
+  border-bottom: 2px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.tabella-neuro td {
+  padding: 0.35rem 0.35rem;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.tabella-neuro input,
+.tabella-neuro select {
+  width: 100%;
+  margin: 0;
+  padding: 0.35rem 0.45rem;
+  font-size: 0.84rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+}
+
+.btn-rimuovi-riga-neuro {
+  background: #9c2b23;
+  color: #fff;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+  border-radius: 4px;
+}
+
+.btn-rimuovi-riga-neuro:hover {
+  background: #c62828;
+}
+
+.azioni-tabella-neuro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.btn-secondario-neuro {
+  background: #475569;
+  font-size: 0.84rem;
+  padding: 0.4rem 0.75rem;
+}
+
+.btn-secondario-neuro:hover {
+  background: #334155;
+}
+
+#lista-esami-neuro {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+#lista-esami-neuro li {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  margin-bottom: 0.45rem;
+  cursor: pointer;
+  background: #f8fafc;
+}
+
+#lista-esami-neuro li:hover {
+  background: #e0f2f1;
+  border-color: #80cbc4;
+}
+
+#lista-esami-neuro li.attivo {
+  background: #e0f2f1;
+  border-color: #00796b;
+}
+
+#btn-elimina-neuro { background: #9c2b23; margin-left: auto; }
+#btn-elimina-neuro:hover { background: #b3362c; }
+#btn-elimina-neuro.conferma { background: #d32f2f; font-weight: bold; }

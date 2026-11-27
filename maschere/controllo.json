@@ -1,0 +1,47 @@
+{
+  "nome": "controllo",
+  "titolo": "Visita di controllo",
+  "sezioni": [
+    {
+      "id": "parametri_clinici",
+      "titolo": "Parametri Clinici e Vitali",
+      "campi": [
+        { "id": "peso", "etichetta": "Peso corporeo (kg)", "tipo": "numero", "facoltativo": true },
+        { "id": "fvc", "etichetta": "FVC - Capacità Vitale Forzata (%)", "tipo": "numero", "facoltativo": true },
+        { "id": "fvc_litri", "etichetta": "FVC (Litri)", "tipo": "numero", "facoltativo": true },
+        { "id": "data_esame_fvc", "etichetta": "Data esame spirometrico (FVC)", "tipo": "data", "facoltativo": true }
+      ]
+    },
+    {
+      "id": "raccordo_anamnestico",
+      "titolo": "Raccordo anamnestico",
+      "campi": [
+        { "id": "testo", "tipo": "testo_lungo" },
+        { "id": "alsfrs", "tipo": "scala", "scala": "alsfrs_r", "facoltativo": true },
+        { "id": "plsfrs", "tipo": "scala", "scala": "plsfrs", "facoltativo": true }
+      ]
+    },
+    {
+      "id": "terapia_domiciliare",
+      "titolo": "Terapia domiciliare",
+      "campi": [{ "id": "testo", "tipo": "testo_lungo" }]
+    },
+    {
+      "id": "esame_obiettivo",
+      "titolo": "Esame obiettivo neurologico",
+      "campi": [
+        { "id": "testo", "tipo": "testo_lungo" },
+        { "id": "mmt", "tipo": "scala", "scala": "mmt", "facoltativo": true },
+        { "id": "mas", "tipo": "scala", "scala": "mas", "facoltativo": true },
+        { "id": "pumns", "tipo": "scala", "scala": "pumns", "facoltativo": true },
+        { "id": "sara", "tipo": "scala", "scala": "sara", "facoltativo": true },
+        { "id": "sprs", "tipo": "scala", "scala": "sprs", "facoltativo": true }
+      ]
+    },
+    {
+      "id": "consigli_prescrizioni",
+      "titolo": "Consigli e prescrizioni",
+      "campi": [{ "id": "testo", "tipo": "testo_lungo" }]
+    }
+  ]
+}

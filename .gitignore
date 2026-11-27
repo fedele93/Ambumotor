@@ -1,0 +1,33 @@
+# === DATI SANITARI, DATABASE E SEGRETI (MAI SU GITHUB!) ===
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+backup/
+esportazioni/
+allegati_pdf/
+dati_server/
+.secret_key
+.env
+Caddyfile
+app.log
+app.log.*
+
+# === AMBIENTI PYTHON, PACCHETTI E CACHE ===
+venv/
+.venv/
+python313/
+wheels/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# === ARCHIVI E FILE TEMPORANEI LOCALI ===
+*.zip
+*.exe
+scratch/
+.agents/
+.DS_Store
+Thumbs.db

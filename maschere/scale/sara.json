@@ -1,0 +1,19 @@
+{
+  "nome": "sara",
+  "titolo": "SARA (Scale for the Assessment and Rating of Ataxia)",
+  "voci": [
+    { "id": "gait", "titolo": "1. Andatura (Gait)", "min": 0, "max": 8 },
+    { "id": "stance", "titolo": "2. Stazione eretta (Stance)", "min": 0, "max": 6 },
+    { "id": "sitting", "titolo": "3. Posizione seduta (Sitting)", "min": 0, "max": 4 },
+    { "id": "speech", "titolo": "4. Linguaggio (Speech)", "min": 0, "max": 6 },
+    { "id": "finger_chase_sx", "titolo": "5a. Inseguimento dito (Finger chase) - SX", "min": 0, "max": 4 },
+    { "id": "finger_chase_dx", "titolo": "5b. Inseguimento dito (Finger chase) - DX", "min": 0, "max": 4 },
+    { "id": "nose_finger_sx", "titolo": "6a. Prova naso-dito (Nose-finger) - SX", "min": 0, "max": 4 },
+    { "id": "nose_finger_dx", "titolo": "6b. Prova naso-dito (Nose-finger) - DX", "min": 0, "max": 4 },
+    { "id": "hand_movements_sx", "titolo": "7a. Movimenti alternati rapidi mano - SX", "min": 0, "max": 4 },
+    { "id": "hand_movements_dx", "titolo": "7b. Movimenti alternati rapidi mano - DX", "min": 0, "max": 4 },
+    { "id": "heel_shin_sx", "titolo": "8a. Prova calcagno-tibia (Heel-shin) - SX", "min": 0, "max": 4 },
+    { "id": "heel_shin_dx", "titolo": "8b. Prova calcagno-tibia (Heel-shin) - DX", "min": 0, "max": 4 }
+  ],
+  "totale": { "etichetta": "Totale SARA", "max": 40 }
+}

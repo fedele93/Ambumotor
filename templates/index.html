@@ -1,0 +1,4303 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Ambumotoneurone — Web App Clinica</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <script src="/static/chart.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="topbar-contenuto">
+      <div class="topbar-brand">
+        <h1>Ambumotoneurone</h1>
+        <p class="sottotitolo">Ambulatorio Malattie del Motoneurone &mdash; Web App Desktop</p>
+      </div>
+      <nav class="topbar-nav">
+        <button type="button" class="tab-link attivo" id="tab-pazienti" onclick="cambiaSchermata('pazienti')">Pazienti</button>
+        <button type="button" class="tab-link" id="tab-impostazioni" onclick="cambiaSchermata('impostazioni')">Impostazioni</button>
+      </nav>
+      <div class="topbar-utente">
+        <span class="badge-utente" id="topbar-nome-utente">
+          {{ utente_corrente.nome_completo if utente_corrente else '' }}
+          ({{ 'Admin' if utente_corrente and utente_corrente.ruolo == 'admin' else 'Medico' }})
+        </span>
+        <button type="button" class="btn-topbar-logout" id="btn-logout">Esci</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Banner che compare solo se il server non risponde. -->
+    <div id="errore-globale" class="nascosto"></div>
+
+    <!-- Banner cambio password obbligatorio (al primo accesso dopo creazione/reset) -->
+    <div id="banner-cambio-pw" class="banner-cambio-pw {% if not (utente_corrente and utente_corrente.deve_cambiare_password) %}nascosto{% endif %}">
+      <strong>Cambio password richiesto:</strong> stai usando una password temporanea. Imposta subito una password personale (minimo 10 caratteri) nella sezione <em>Impostazioni &rarr; Sicurezza</em> per sbloccare tutte le funzioni.
+    </div>
+
+    <div id="schermata-pazienti">
+      <div class="workspace-desktop">
+        <!-- ===== Colonna sinistra: Ricerca e Lista Pazienti ===== -->
+        <aside class="sidebar-pazienti">
+          <section class="pannello">
+            <div class="riga-ricerca" style="flex-direction: column;">
+              <input type="search" id="campo-ricerca" placeholder="Cerca per nome o cognome..." autofocus>
+              <button type="button" id="btn-nuovo">+ Nuovo paziente</button>
+            </div>
+          </section>
+
+          <section class="pannello lista-scrollabile">
+            <h2 id="titolo-risultati">Ultimi pazienti</h2>
+            <ul id="lista-risultati"></ul>
+            <p id="nessun-risultato" class="nascosto">Nessun paziente trovato.</p>
+          </section>
+        </aside>
+
+        <!-- ===== Colonna destra: Area di Lavoro Paziente ===== -->
+        <div class="area-lavoro">
+          <section class="pannello stato-vuoto-lavoro" id="stato-vuoto-paziente">
+            <h2>Seleziona un paziente</h2>
+            <p>Scegli un paziente dalla barra laterale a sinistra per aprire Anagrafica, Quadro clinico, Neurofisiologia, Visite e Andamento, oppure clicca su <strong>+ Nuovo paziente</strong>.</p>
+            <p class="info-scheda" style="margin-top: 1rem;">Suggerimento PC: usa <code>Ctrl + S</code> per salvare rapidamente il modulo aperto.</p>
+          </section>
+
+          <!-- Barra intestazione paziente attivo con 5 tab diretti -->
+          <div class="barra-paziente-attivo nascosto" id="barra-paziente-attivo">
+            <div class="barra-paziente-testata">
+              <div>
+                <h2 id="barra-paziente-nome">—</h2>
+                <div class="barra-paziente-meta" id="barra-paziente-meta"></div>
+              </div>
+              <button type="button" id="btn-chiudi-scheda-top" style="background: #8a95a1; font-size: 0.84rem; padding: 0.35rem 0.7rem;">Chiudi paziente</button>
+            </div>
+            <div class="barra-tab-paziente">
+              <button type="button" class="paz-tab-btn attivo" data-paz-tab="anagrafica" onclick="selezionaTabPaziente('anagrafica')">Anagrafica</button>
+              <button type="button" class="paz-tab-btn" data-paz-tab="clinica" onclick="selezionaTabPaziente('clinica')">Quadro Clinico</button>
+              <button type="button" class="paz-tab-btn" data-paz-tab="neuro" onclick="selezionaTabPaziente('neuro')">Neurofisiologia</button>
+              <button type="button" class="paz-tab-btn" data-paz-tab="visite" onclick="selezionaTabPaziente('visite')">Visite</button>
+              <button type="button" class="paz-tab-btn" data-paz-tab="andamento" onclick="selezionaTabPaziente('andamento')">Andamento</button>
+            </div>
+          </div>
+
+    <!-- ===== Form nuovo paziente (nascosto finche' non serve) ===== -->
+    <section class="pannello nascosto" id="pannello-nuovo">
+      <h2>Nuovo paziente</h2>
+      <form id="form-nuovo">
+        <label>Nome
+          <input type="text" name="nome" required>
+        </label>
+        <label>Cognome
+          <input type="text" name="cognome" required>
+        </label>
+        <label>Data di nascita
+          <input type="date" name="data_nascita" required>
+        </label>
+        <label>Sesso <span class="facoltativo">(auto da CF se inserito)</span>
+          <select name="sesso">
+            <option value="">- Non specificato -</option>
+            <option value="M">Maschio (M)</option>
+            <option value="F">Femmina (F)</option>
+          </select>
+        </label>
+        <label>Codice fiscale <span class="facoltativo">(facoltativo)</span>
+          <input type="text" name="codice_fiscale" maxlength="16">
+        </label>
+        <label>Luogo di nascita <span class="facoltativo">(facoltativo)</span>
+          <input type="text" name="luogo_nascita">
+        </label>
+        <label>Indirizzo di residenza <span class="facoltativo">(facoltativo)</span>
+          <input type="text" name="indirizzo">
+        </label>
+        <label>Telefono <span class="facoltativo">(facoltativo)</span>
+          <input type="tel" name="telefono">
+        </label>
+        <label>Email <span class="facoltativo">(facoltativo)</span>
+          <input type="email" name="email">
+        </label>
+        <label>Consenso ricerca / registro <span class="facoltativo">(facoltativo)</span>
+          <select name="consenso">
+            <option value="">- Non registrato -</option>
+            <option value="si">Sì</option>
+            <option value="no">No</option>
+          </select>
+        </label>
+        <label>Data consenso <span class="facoltativo">(se Sì)</span>
+          <input type="date" name="data_consenso">
+        </label>
+        <div class="azioni-form">
+          <button type="submit">Salva</button>
+          <button type="button" id="btn-annulla">Annulla</button>
+          <!-- Compare solo se il server segnala un possibile omonimo. -->
+          <button type="button" id="btn-forza" class="nascosto">Crea comunque</button>
+        </div>
+      </form>
+      <p id="messaggio" class="nascosto"></p>
+    </section>
+
+    <!-- ===== Scheda paziente (si apre cliccando un risultato) ===== -->
+    <section class="pannello nascosto" id="pannello-scheda">
+      <h2>Scheda paziente</h2>
+      <p class="info-scheda">
+        ID: <span id="scheda-id"></span><br>
+        Creato il: <span id="scheda-creato"></span><br>
+        Età: <span id="scheda-eta" style="font-weight: bold;"></span> anni
+      </p>
+      <form id="form-scheda">
+        <label>Nome
+          <input type="text" name="nome" required>
+        </label>
+        <label>Cognome
+          <input type="text" name="cognome" required>
+        </label>
+        <label>Data di nascita
+          <input type="date" name="data_nascita" required>
+        </label>
+        <label>Sesso <span class="facoltativo">(auto da CF se inserito)</span>
+          <select name="sesso">
+            <option value="">- Non specificato -</option>
+            <option value="M">Maschio (M)</option>
+            <option value="F">Femmina (F)</option>
+          </select>
+        </label>
+        <label>Codice fiscale <span class="facoltativo">(facoltativo)</span>
+          <input type="text" name="codice_fiscale" maxlength="16">
+        </label>
+        <label>Luogo di nascita <span class="facoltativo">(facoltativo)</span>
+          <input type="text" name="luogo_nascita">
+        </label>
+        <label>Indirizzo di residenza <span class="facoltativo">(facoltativo)</span>
+          <input type="text" name="indirizzo">
+        </label>
+        <label>Telefono <span class="facoltativo">(facoltativo)</span>
+          <input type="tel" name="telefono">
+        </label>
+        <label>Email <span class="facoltativo">(facoltativo)</span>
+          <input type="email" name="email">
+        </label>
+        <label>Consenso ricerca / registro <span class="facoltativo">(facoltativo)</span>
+          <select name="consenso">
+            <option value="">- Non registrato -</option>
+            <option value="si">Sì</option>
+            <option value="no">No</option>
+          </select>
+        </label>
+        <label>Data consenso <span class="facoltativo">(se Sì)</span>
+          <input type="date" name="data_consenso">
+        </label>
+        <div class="azioni-form">
+          <button type="submit">Salva modifiche</button>
+          <button type="button" id="btn-quadro-clinico">Quadro clinico</button>
+          <button type="button" id="btn-neurofisiologia">Neurofisiologia</button>
+          <button type="button" id="btn-andamento-clinico" style="background:#5c6bc0;">Andamento clinico</button>
+          <button type="button" id="btn-chiudi-scheda">Chiudi</button>
+          <button type="button" id="btn-elimina">Elimina</button>
+        </div>
+      </form>
+      <p id="messaggio-scheda" class="nascosto"></p>
+
+      <!-- ===== Visite del paziente ===== -->
+      <div id="blocco-visite">
+        <h3>Visite</h3>
+        <ul id="lista-visite"></ul>
+        <p id="nessuna-visita" class="nascosto">Nessuna visita registrata.</p>
+        <form id="form-nuova-visita">
+          <label>Tipo
+            <select name="tipo">
+              <option value="prima_visita">Prima visita</option>
+              <option value="controllo">Controllo</option>
+            </select>
+          </label>
+          <label>Setting
+            <select name="setting">
+              <option value="ambulatorio">Ambulatorio</option>
+              <option value="day_hospital">Day hospital</option>
+            </select>
+          </label>
+          <label>Data
+            <input type="date" name="data_visita">
+          </label>
+          <div class="azioni-form">
+            <button type="submit">+ Nuova visita</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===== Andamento Clinico (Fase 2) ===== -->
+    <section class="pannello nascosto" id="pannello-andamento-paziente">
+      <h2>Andamento clinico longitudinale</h2>
+      <p class="info-scheda">
+        Evoluzione temporale dei punteggi delle scale cliniche (ALSFRS-R, MMT, PUMNS).
+      </p>
+      
+      <!-- Contenitore del Grafico -->
+      <div class="contenitore-grafico" style="position: relative; height: 320px; width: 100%; margin-bottom: 2rem; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid #dbe3eb;">
+        <canvas id="grafico-andamento"></canvas>
+      </div>
+      
+      <!-- Tabella riassuntiva dei dati storici -->
+      <div class="blocco-visite" style="margin-top: 1.5rem;">
+        <h3>Storico Punteggi</h3>
+        <div style="overflow-x: auto;">
+          <table class="tabella-andamento" id="tabella-storico-punteggi" style="width: 100%;">
+            <thead>
+              <tr>
+                <th>Data Visita</th>
+                <th>Tipo Visita</th>
+                <th>ALSFRS-R</th>
+                <th>MMT</th>
+                <th>PUMNS</th>
+                <th>PLSFRS</th>
+                <th>SARA</th>
+                <th>SPRS</th>
+                <th>Peso (kg)</th>
+                <th>BMI</th>
+                <th>FVC (%)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="nessun-dato-andamento" class="info-scheda nascosto" style="margin-top: 1rem;">Nessun dato storico delle scale disponibile per questo paziente.</p>
+      </div>
+      
+      <div class="azioni-form" style="margin-top: 1.5rem;">
+        <button type="button" id="btn-chiudi-andamento" style="background: #8a95a1;">Chiudi</button>
+      </div>
+    </section>
+
+    <!-- ===== Quadro clinico (dati che andranno nel cloud, solo UUID) ===== -->
+    <section class="pannello nascosto" id="pannello-clinica">
+      <h2>Quadro clinico</h2>
+      <p class="info-scheda">
+        Questi dati vivono in <code>clinica.db</code>, legati al solo ID paziente:
+        sono quelli che un domani si sincronizzeranno col cloud.
+        Ultimo aggiornamento: <span id="clinica-aggiornata">mai</span>
+      </p>
+      <form id="form-clinica">
+        <fieldset>
+          <legend>Diagnosi, esordio e interventi chiave</legend>
+          <label>Diagnosi
+            <input type="text" name="diagnosi" placeholder="es. SLA spinale, PLS, paraparesi spastica...">
+          </label>
+          <label>Criterio diagnostico (El Escorial / Gold Coast)
+            <select name="criterio_diagnostico">
+              <option value="">- Non specificato -</option>
+              <option value="El Escorial - Definita">El Escorial - Definita</option>
+              <option value="El Escorial - Probabile">El Escorial - Probabile</option>
+              <option value="El Escorial - Probabile lab-supported">El Escorial - Probabile lab-supported</option>
+              <option value="El Escorial - Possibile">El Escorial - Possibile</option>
+              <option value="Gold Coast - SLA">Gold Coast - SLA</option>
+              <option value="Altro / Non applicabile">Altro / Non applicabile</option>
+            </select>
+          </label>
+          <label>Data esordio
+            <input type="date" name="data_esordio">
+          </label>
+          <label>Sede di esordio
+            <select name="sede_esordio">
+              <option value="">- Non specificata -</option>
+              <option value="Bulbare">Bulbare</option>
+              <option value="Spinale - Arti superiori">Spinale - Arti superiori</option>
+              <option value="Spinale - Arti inferiori">Spinale - Arti inferiori</option>
+              <option value="Respiratorio">Respiratorio</option>
+              <option value="Misto / Generalizzato">Misto / Generalizzato</option>
+              <option value="Altro">Altro</option>
+            </select>
+          </label>
+          <label>Lato di esordio
+            <select name="lato_esordio">
+              <option value="">- Non specificato -</option>
+              <option value="DX">Destro (DX)</option>
+              <option value="SX">Sinistro (SX)</option>
+              <option value="Bilaterale">Bilaterale / Simmetrico</option>
+              <option value="Non applicabile">Non applicabile</option>
+            </select>
+          </label>
+          <label>Data diagnosi
+            <input type="date" name="data_diagnosi">
+          </label>
+
+          <div class="gruppo-checkbox">
+            <span class="etichetta-gruppo">Segni iniziali</span>
+            <div class="lista-chip-checkbox" id="gruppo-segni-iniziali">
+              <label class="chip-checkbox"><input type="checkbox" name="segni_iniziali" value="Fascicolazioni"> Fascicolazioni</label>
+              <label class="chip-checkbox"><input type="checkbox" name="segni_iniziali" value="Crampi"> Crampi</label>
+              <label class="chip-checkbox"><input type="checkbox" name="segni_iniziali" value="Atrofia"> Atrofia</label>
+              <label class="chip-checkbox"><input type="checkbox" name="segni_iniziali" value="Debolezza"> Debolezza</label>
+              <label class="chip-checkbox"><input type="checkbox" name="segni_iniziali" value="Spasticità"> Spasticità</label>
+              <label class="chip-checkbox"><input type="checkbox" name="segni_iniziali" value="Disartria/Disfagia"> Disartria/Disfagia</label>
+              <label class="chip-checkbox"><input type="checkbox" name="segni_iniziali" value="Dispnea"> Dispnea</label>
+            </div>
+          </div>
+
+          <label>Data inizio NIV
+            <input type="date" name="data_niv">
+          </label>
+          <label>Data PEG
+            <input type="date" name="data_peg">
+          </label>
+          <label>Data tracheostomia
+            <input type="date" name="data_tracheostomia">
+          </label>
+          <label>Riluzolo
+            <select name="terapia_riluzolo">
+              <option value="no">No</option>
+              <option value="si">Sì (in corso)</option>
+              <option value="sospeso">Sospeso</option>
+            </select>
+          </label>
+          <label id="label-data-riluzolo">Data inizio Riluzolo
+            <input type="date" name="terapia_data_riluzolo">
+          </label>
+          <label class="larga">Altre terapie specifiche (es. Tofersen, trial clinici)
+            <input type="text" name="terapia_altre" placeholder="es. Tofersen dal ..., Edaravone, studio clinico...">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Antropometria, scolarità e stato del paziente</legend>
+          <label>Altezza (cm)
+            <input type="number" step="0.5" min="50" max="250" name="altezza_cm" placeholder="es. 172">
+          </label>
+          <label>Peso in buona salute (kg)
+            <input type="number" step="0.1" min="20" max="300" name="peso_buona_salute" placeholder="es. 75.0">
+          </label>
+          <div class="badge-bmi" id="badge-bmi-abituale">
+            BMI abituale calcolato: <strong id="valore-bmi-abituale">--</strong> kg/m²
+          </div>
+          <label>Anni di istruzione (scolarità — utile per ECAS)
+            <input type="number" step="1" min="0" max="30" name="anni_istruzione" placeholder="es. 13">
+          </label>
+          <label>Stato del paziente
+            <select name="stato_paziente_stato">
+              <option value="in_follow_up">In follow-up</option>
+              <option value="deceduto">Deceduto</option>
+              <option value="perso_follow_up">Perso al follow-up</option>
+              <option value="trasferito">Trasferito ad altro centro</option>
+            </select>
+          </label>
+          <label id="label-data-decesso" class="nascosto">Data decesso
+            <input type="date" name="stato_paziente_data_decesso">
+          </label>
+          <label class="larga">Note stato del paziente
+            <input type="text" name="stato_paziente_note" placeholder="es. eventuale causa decesso, centro di trasferimento...">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Familiarità e Biobanca</legend>
+          <div class="gruppo-checkbox">
+            <span class="etichetta-gruppo">Familiarità neurologica</span>
+            <div class="lista-chip-checkbox">
+              <label class="chip-checkbox"><input type="checkbox" name="fam_sla"> SLA</label>
+              <label class="chip-checkbox"><input type="checkbox" name="fam_demenza"> Demenza / FTD</label>
+              <label class="chip-checkbox"><input type="checkbox" name="fam_parkinson"> Parkinson</label>
+            </div>
+          </div>
+          <label class="larga">Note familiarità (grado e numero familiari affetti)
+            <input type="text" name="fam_note" placeholder="es. padre SLA, zio paterno demenza...">
+          </label>
+
+          <div class="gruppo-checkbox">
+            <span class="etichetta-gruppo">Campioni in Biobanca</span>
+            <div class="lista-chip-checkbox">
+              <label class="chip-checkbox"><input type="checkbox" name="bio_dna"> DNA</label>
+              <label class="chip-checkbox"><input type="checkbox" name="bio_csf"> CSF (Liquor)</label>
+              <label class="chip-checkbox"><input type="checkbox" name="bio_siero_plasma"> Siero / Plasma</label>
+              <label class="chip-checkbox"><input type="checkbox" name="bio_biopsia"> Biopsia</label>
+            </div>
+          </div>
+          <label class="larga">Note biobanca
+            <input type="text" name="bio_note" placeholder="es. codice provetta / data prelievo...">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Stile di vita e fattori di rischio (sintesi ambulatoriale)</legend>
+          <label class="larga">Professione principale
+            <input type="text" name="sv_professione" placeholder="es. impiegato, agricoltore, operaio metalmeccanico...">
+          </label>
+          <div class="gruppo-checkbox">
+            <span class="etichetta-gruppo">Esposizioni professionali / ambientali rilevanti</span>
+            <div class="lista-chip-checkbox" id="gruppo-esposizioni">
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Solventi"> Solventi</label>
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Pesticidi"> Pesticidi</label>
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Metalli pesanti"> Metalli pesanti</label>
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Amianto"> Amianto</label>
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Polveri"> Polveri</label>
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Carburanti"> Carburanti</label>
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Campi elettromagnetici"> Campi EM</label>
+              <label class="chip-checkbox"><input type="checkbox" name="sv_esposizioni" value="Altro"> Altro</label>
+            </div>
+          </div>
+          <label>Fumo
+            <select name="sv_fumo">
+              <option value="non_noto">Non noto</option>
+              <option value="mai">Mai fumatore</option>
+              <option value="ex">Ex fumatore</option>
+              <option value="attuale">Fumatore attuale</option>
+            </select>
+          </label>
+          <label id="label-pack-years">Pack-years <span class="facoltativo">(facoltativo)</span>
+            <input type="number" step="0.5" min="0" name="sv_pack_years" placeholder="es. 15">
+          </label>
+          <label>Alcol
+            <select name="sv_alcol">
+              <option value="non_noto">Non noto</option>
+              <option value="no">No / Astemio</option>
+              <option value="moderato">Moderato</option>
+              <option value="elevato">Elevato</option>
+            </select>
+          </label>
+          <label>Sport intenso / agonistico
+            <select name="sv_sport_intenso">
+              <option value="no">No</option>
+              <option value="si">Sì</option>
+            </select>
+          </label>
+          <label class="larga">Note attività fisica / sport
+            <input type="text" name="sv_sport_note" placeholder="es. calcio agonistico 15 anni, ciclismo...">
+          </label>
+          <label>Traumi maggiori (cranici con LOC / spinali / chirurgici)
+            <select name="sv_traumi_maggiori">
+              <option value="no">No</option>
+              <option value="si">Sì</option>
+            </select>
+          </label>
+          <label class="larga">Note traumi maggiori
+            <input type="text" name="sv_traumi_note" placeholder="es. trauma cranico con LOC 2012, frattura vertebrale...">
+          </label>
+        </fieldset>
+
+        <fieldset id="fieldset-genetica">
+          <legend>Genetica</legend>
+          <label class="larga">Stato Generale Genetica:
+            <select id="genetica-stato-generale" style="max-width: 320px;">
+              <option value="non_eseguita">Non eseguita</option>
+              <option value="in_corso">In corso</option>
+              <option value="risultati">Risultati disponibili</option>
+            </select>
+          </label>
+          
+          <div id="contenitore-geni" class="larga-griglia" style="margin-top: 0.8rem; display: flex; flex-direction: column; gap: 0.8rem;">
+            <!-- Popolato via JS -->
+          </div>
+          
+          <div class="larga" style="margin-top: 0.8rem;">
+            <button type="button" id="btn-aggiungi-gene" style="background: #2e7d32; font-size: 0.85rem; padding: 0.4rem 0.8rem;">+ Aggiungi Gene</button>
+          </div>
+          
+          <datalist id="lista-geni-suggeriti">
+            <option value="C9orf72">
+            <option value="SOD1">
+            <option value="TARDBP">
+            <option value="FUS">
+            <option value="TBK1">
+            <option value="OPTN">
+            <option value="VCP">
+          </datalist>
+        </fieldset>
+
+        <fieldset>
+          <legend>Pianificazione condivisa delle cure</legend>
+          <label>Discussa
+            <select name="pac_discussa">
+              <option value="no">No</option>
+              <option value="si">Sì</option>
+            </select>
+          </label>
+          <label>PEG
+            <select name="pac_peg">
+              <option value="non_discusso">Non discusso</option>
+              <option value="incerto">Incerto</option>
+              <option value="si">Sì</option>
+              <option value="no">No</option>
+            </select>
+          </label>
+          <label>Tracheostomia
+            <select name="pac_tracheostomia">
+              <option value="non_discusso">Non discusso</option>
+              <option value="incerto">Incerto</option>
+              <option value="si_elezione">Sì, in elezione</option>
+              <option value="si_urgenza">Sì, in urgenza</option>
+              <option value="no">No</option>
+            </select>
+          </label>
+          <label>Fiduciario
+            <input type="text" name="pac_fiduciario" placeholder="es. nominato / da nominare">
+          </label>
+          <label class="larga">Note
+            <textarea name="pac_note" rows="3"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Esami eseguiti</legend>
+          <label class="larga">RM encefalo / midollo
+            <textarea name="esami_rm_encefalo_midollo" rows="2"></textarea>
+          </label>
+          <label class="larga">PEM / PESS
+            <textarea name="esami_pem_pess" rows="2"></textarea>
+          </label>
+          <label class="larga">EMG / ENG
+            <textarea name="esami_emg_eng" rows="2"></textarea>
+          </label>
+          <label class="larga">Biopsia
+            <textarea name="esami_biopsia" rows="2"></textarea>
+          </label>
+        </fieldset>
+
+        <div class="azioni-form">
+          <button type="submit">Salva quadro clinico</button>
+          <button type="button" id="btn-chiudi-clinica">Chiudi</button>
+        </div>
+      </form>
+      <p id="messaggio-clinica" class="nascosto"></p>
+    </section>
+
+    <!-- ===== Modulo Neurofisiologia (ENG Sensitiva, ENG Motoria, EMG ad ago, PEM, PESS) ===== -->
+    <section class="pannello nascosto" id="pannello-neurofisiologia">
+      <h2>Esami Neurofisiologici (ENG / EMG / PEM / PESS)</h2>
+      <p class="info-scheda">
+        Dati strutturati salvati in <code>clinica.db</code> (legati al solo UUID del paziente) ed esportabili in CSV per analisi.
+      </p>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.8rem;">
+        <h3 style="margin: 0; font-size: 0.98rem;">Esami registrati</h3>
+        <button type="button" id="btn-nuovo-esame-neuro" style="background: #00796b; font-size: 0.88rem; padding: 0.45rem 0.85rem;">+ Nuovo esame neurofisiologico</button>
+      </div>
+
+      <ul id="lista-esami-neuro"></ul>
+      <p id="nessun-esame-neuro" class="info-scheda nascosto">Nessun esame neurofisiologico registrato per questo paziente.</p>
+
+      <!-- Editor del singolo esame neurofisiologico -->
+      <div id="editor-neuro" class="nascosto" style="border-top: 1px solid #d8dfe6; padding-top: 1rem; margin-top: 0.8rem;">
+        <form id="form-neuro">
+          <label>Data esame
+            <input type="date" name="data_esame" required>
+          </label>
+          <label>Sede / Laboratorio <span class="facoltativo">(facoltativo)</span>
+            <input type="text" name="sede_esecuzione" placeholder="es. Ambulatorio Neurofisiologia...">
+          </label>
+          <label class="larga">Note / Conclusioni neurofisiologiche <span class="facoltativo">(facoltativo)</span>
+            <textarea name="note" rows="2" placeholder="Sintesi conclusiva dell'esame..."></textarea>
+          </label>
+
+          <!-- Sotto-tab per le 5 tabelle della CRF -->
+          <div class="larga-griglia">
+            <div class="sub-nav-neuro" role="tablist">
+              <button type="button" class="neuro-tab-btn attivo" data-neuro-tab="eng_sensitiva">ENG Sensitiva (<span id="cnt-eng_sensitiva">0</span>)</button>
+              <button type="button" class="neuro-tab-btn" data-neuro-tab="eng_motoria">ENG Motoria (<span id="cnt-eng_motoria">0</span>)</button>
+              <button type="button" class="neuro-tab-btn" data-neuro-tab="emg_ago">EMG ad ago (<span id="cnt-emg_ago">0</span>)</button>
+              <button type="button" class="neuro-tab-btn" data-neuro-tab="pem">Stimolazione magnetica (<span id="cnt-pem">0</span>)</button>
+              <button type="button" class="neuro-tab-btn" data-neuro-tab="pess">PESS (<span id="cnt-pess">0</span>)</button>
+            </div>
+
+            <!-- 1. ENG Sensitiva -->
+            <div class="neuro-tab-panel" id="neuro-panel-eng_sensitiva">
+              <div class="tabella-neuro-wrapper">
+                <table class="tabella-neuro">
+                  <thead>
+                    <tr>
+                      <th style="min-width: 140px;">Nervo</th>
+                      <th style="width: 85px;">Lato</th>
+                      <th>Latenza (ms)</th>
+                      <th>Ampiezza (µV)</th>
+                      <th>VC (m/s)</th>
+                      <th style="width: 42px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-eng_sensitiva"></tbody>
+                </table>
+              </div>
+              <div class="azioni-tabella-neuro">
+                <button type="button" class="btn-secondario-neuro" onclick="aggiungiRigaNeuro('eng_sensitiva')">+ Aggiungi nervo</button>
+                <button type="button" class="btn-secondario-neuro" onclick="precompilaNeuro('eng_sensitiva')">⚡ Precompila protocollo base</button>
+              </div>
+            </div>
+
+            <!-- 2. ENG Motoria -->
+            <div class="neuro-tab-panel nascosto" id="neuro-panel-eng_motoria">
+              <div class="tabella-neuro-wrapper">
+                <table class="tabella-neuro">
+                  <thead>
+                    <tr>
+                      <th style="min-width: 140px;">Nervo</th>
+                      <th style="width: 85px;">Lato</th>
+                      <th>DL (ms)</th>
+                      <th>CMAP (mV)</th>
+                      <th>VC (m/s)</th>
+                      <th>F minima (ms)</th>
+                      <th style="width: 42px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-eng_motoria"></tbody>
+                </table>
+              </div>
+              <div class="azioni-tabella-neuro">
+                <button type="button" class="btn-secondario-neuro" onclick="aggiungiRigaNeuro('eng_motoria')">+ Aggiungi nervo</button>
+                <button type="button" class="btn-secondario-neuro" onclick="precompilaNeuro('eng_motoria')">⚡ Precompila protocollo base</button>
+              </div>
+            </div>
+
+            <!-- 3. EMG ad ago -->
+            <div class="neuro-tab-panel nascosto" id="neuro-panel-emg_ago">
+              <div class="tabella-neuro-wrapper">
+                <table class="tabella-neuro">
+                  <thead>
+                    <tr>
+                      <th style="min-width: 150px;">Muscolo</th>
+                      <th style="width: 85px;">Lato</th>
+                      <th>FA / PSW</th>
+                      <th>Fasc.</th>
+                      <th>MUAP</th>
+                      <th>Reclut.</th>
+                      <th style="width: 42px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-emg_ago"></tbody>
+                </table>
+              </div>
+              <div class="azioni-tabella-neuro">
+                <button type="button" class="btn-secondario-neuro" onclick="aggiungiRigaNeuro('emg_ago')">+ Aggiungi muscolo</button>
+                <button type="button" class="btn-secondario-neuro" onclick="precompilaNeuro('emg_ago')">⚡ Precompila protocollo base</button>
+              </div>
+            </div>
+
+            <!-- 4. Stimolazione magnetica (PEM) -->
+            <div class="neuro-tab-panel nascosto" id="neuro-panel-pem">
+              <div class="tabella-neuro-wrapper">
+                <table class="tabella-neuro">
+                  <thead>
+                    <tr>
+                      <th style="min-width: 135px;">Arto</th>
+                      <th>PEM cort lat</th>
+                      <th>PEM cort amp</th>
+                      <th>PEM spin lat</th>
+                      <th>PEM spin amp</th>
+                      <th>CMCT</th>
+                      <th style="width: 42px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-pem"></tbody>
+                </table>
+              </div>
+              <div class="azioni-tabella-neuro">
+                <button type="button" class="btn-secondario-neuro" onclick="aggiungiRigaNeuro('pem')">+ Aggiungi arto</button>
+                <button type="button" class="btn-secondario-neuro" onclick="precompilaNeuro('pem')">⚡ Precompila 4 arti</button>
+              </div>
+            </div>
+
+            <!-- 5. PESS -->
+            <div class="neuro-tab-panel nascosto" id="neuro-panel-pess">
+              <div class="tabella-neuro-wrapper">
+                <table class="tabella-neuro">
+                  <thead>
+                    <tr>
+                      <th style="min-width: 135px;">Arto</th>
+                      <th style="width: 85px;">Lato</th>
+                      <th>Latenze</th>
+                      <th>Ampiezza</th>
+                      <th>TCC</th>
+                      <th style="width: 42px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-pess"></tbody>
+                </table>
+              </div>
+              <div class="azioni-tabella-neuro">
+                <button type="button" class="btn-secondario-neuro" onclick="aggiungiRigaNeuro('pess')">+ Aggiungi arto</button>
+                <button type="button" class="btn-secondario-neuro" onclick="precompilaNeuro('pess')">⚡ Precompila 4 arti</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="azioni-form">
+            <button type="submit" style="background: #00796b;">Salva esame neurofisiologico</button>
+            <button type="button" id="btn-chiudi-editor-neuro" style="background: #8a95a1;">Chiudi editor</button>
+            <button type="button" id="btn-elimina-neuro">Elimina esame</button>
+          </div>
+        </form>
+        <p id="messaggio-neuro" class="nascosto"></p>
+      </div>
+
+      <div class="azioni-form" style="margin-top: 1rem;">
+        <button type="button" id="btn-chiudi-neuro" style="background: #8a95a1;">Chiudi pannello Neurofisiologia</button>
+      </div>
+
+      <!-- Datalist suggerimenti neurofisiologia -->
+      <datalist id="dl-nervi-sensitivi">
+        <option value="Mediano">
+        <option value="Ulnare">
+        <option value="Radiale">
+        <option value="Surale">
+        <option value="Peroneo superficiale">
+        <option value="Cutaneo laterale avambraccio">
+      </datalist>
+      <datalist id="dl-nervi-motori">
+        <option value="Mediano">
+        <option value="Ulnare">
+        <option value="Peroneo comune (SPE)">
+        <option value="Tibiale posteriore (SPI)">
+        <option value="Radiale">
+        <option value="Femorale">
+      </datalist>
+      <datalist id="dl-muscoli-emg">
+        <option value="Primo interosseo dorsale (FDI)">
+        <option value="Abduttore breve pollice (APB)">
+        <option value="Estensore comune dita (EDC)">
+        <option value="Bicipite brachiale">
+        <option value="Deltoide">
+        <option value="Tricipite brachiale">
+        <option value="Tibiale anteriore">
+        <option value="Gastrocnemio mediale">
+        <option value="Vasto laterale">
+        <option value="Lingua (Genioglosso)">
+        <option value="Sternocleidomastoideo (SCM)">
+        <option value="Trapezio superiore">
+        <option value="Paraspinali toracici">
+        <option value="Retto addominale">
+      </datalist>
+      <datalist id="dl-arti-pem">
+        <option value="Arto sup DX (APB/FDI)">
+        <option value="Arto sup SX (APB/FDI)">
+        <option value="Arto inf DX (TA)">
+        <option value="Arto inf SX (TA)">
+      </datalist>
+      <datalist id="dl-arti-pess">
+        <option value="Arto superiore (Mediano)">
+        <option value="Arto inferiore (Tibiale)">
+      </datalist>
+    </section>
+
+    <!-- ===== Editor visita (form generato dalla maschera JSON) ===== -->
+    <section class="pannello nascosto" id="pannello-visita">
+      <h2 id="titolo-visita">Visita</h2>
+      <p class="info-scheda">
+        Stato: <strong id="visita-stato"></strong> &middot;
+        maschera: <span id="visita-maschera"></span>
+      </p>
+      <form id="form-visita">
+        <label>Setting
+          <select name="setting">
+            <option value="ambulatorio">Ambulatorio</option>
+            <option value="day_hospital">Day hospital</option>
+          </select>
+        </label>
+        <label>Data della visita
+          <input type="date" name="data_visita" required>
+        </label>
+
+        <!-- Sezione Medici Partecipanti (Fase 3) -->
+        <div class="larga-griglia" style="margin-bottom: 1.5rem;">
+          <fieldset style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.75rem 1rem;">
+            <legend style="padding: 0 0.5rem; font-weight: bold; color: #1e293b; font-size: 0.9rem;">Medici partecipanti alla visita</legend>
+            <div id="lista-medici-selezionati" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem;"></div>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <select id="select-medici-visita" style="margin: 0; flex: 1; padding: 0.35rem 0.5rem; height: 35px; border-radius: 4px; border: 1px solid #cbd5e1;">
+                <option value="">⚡ Seleziona medico per aggiungere...</option>
+              </select>
+              <button type="button" id="btn-nuovo-medico-al-volo" style="padding: 0 1rem; height: 35px; font-size: 0.85rem; margin: 0; background: #2e7d32; color: #fff; border: none; border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
+                <span>+</span> Nuovo medico
+              </button>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- Le sezioni della maschera vengono costruite qui da JavaScript. -->
+        <div id="campi-visita" class="larga-griglia"></div>
+
+        <!-- Esportazione in Word (Step E) -->
+        <div id="blocco-esportazione" class="larga-griglia nascosto">
+          <fieldset>
+            <legend>Esportazione Referto Word</legend>
+            <div class="riga-esportazione">
+              <label>Scegli il template:
+                <select id="select-template"></select>
+              </label>
+              <button type="button" id="btn-esporta-word">Esporta in Word</button>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- Allegati PDF (Fase 2) -->
+        <div id="blocco-allegati-pdf" class="larga-griglia nascosto">
+          <fieldset>
+            <legend>Documenti PDF Allegati</legend>
+            <ul id="lista-allegati-pdf" style="margin-bottom: 1rem; list-style: none; padding-left: 0;"></ul>
+            <p id="nessun-allegato-pdf" class="info-scheda" style="margin-bottom: 1rem;">Nessun file PDF allegato a questa visita.</p>
+            
+            <div class="riga-allegato" style="display: flex; align-items: center; gap: 1rem;">
+              <input type="file" id="input-allegato-pdf" accept=".pdf" style="display:none;">
+              <button type="button" id="btn-seleziona-pdf" style="background: #3f51b5; font-size: 0.9rem;">📎 Allega file PDF</button>
+              <span id="nome-file-selezionato" class="info-scheda" style="font-style: italic;"></span>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="azioni-form">
+          <button type="submit">Salva bozza</button>
+          <button type="button" id="btn-completa-visita">Salva e completa</button>
+          <button type="button" id="btn-chiudi-visita">Chiudi</button>
+          <button type="button" id="btn-elimina-visita">Elimina visita</button>
+        </div>
+      </form>
+      <p id="messaggio-visita" class="nascosto"></p>
+    </section>
+        </div><!-- /.area-lavoro -->
+      </div><!-- /.workspace-desktop -->
+    </div>
+
+    <!-- ===== Schermata Impostazioni ===== -->
+    <div id="schermata-impostazioni" class="nascosto">
+      <nav class="sub-nav-impostazioni" style="flex-wrap: wrap;">
+        <button type="button" class="sub-tab-link attivo" id="sub-tab-frasi" onclick="cambiaSottoImpostazione('frasi')">Frasi Rapide</button>
+        <button type="button" class="sub-tab-link" id="sub-tab-associazioni" onclick="cambiaSottoImpostazione('associazioni')">Associazioni Scale-Testo</button>
+        <button type="button" class="sub-tab-link" id="sub-tab-templates" onclick="cambiaSottoImpostazione('templates')">Gestione Template Word</button>
+        <button type="button" class="sub-tab-link" id="sub-tab-esportazione" onclick="cambiaSottoImpostazione('esportazione')">Esportazione Dati</button>
+        <button type="button" class="sub-tab-link" id="sub-tab-sicurezza" onclick="cambiaSottoImpostazione('sicurezza')">Sicurezza &amp; 2FA</button>
+        <button type="button" class="sub-tab-link {% if not (utente_corrente and utente_corrente.ruolo == 'admin') %}nascosto{% endif %}" id="sub-tab-utenti" onclick="cambiaSottoImpostazione('utenti')">Utenti &amp; Audit</button>
+      </nav>
+
+      <!-- Panel Frasi Rapide -->
+      <section class="pannello" id="sezione-impostazioni-frasi">
+        <h2>Gestione Frasi Rapide</h2>
+        <p class="info-scheda">Qui puoi aggiungere, modificare o eliminare le frasi cliniche ricorrenti utilizzabili nelle textareas dei referti.</p>
+        
+        <div id="lista-frasi-impostazioni"></div>
+        
+        <form id="form-nuova-frase" style="margin-top: 1.5rem;">
+          <label class="larga">Aggiungi nuova frase rapida:
+            <textarea id="input-nuova-frase" rows="2" placeholder="Digita prima la frase..." required></textarea>
+          </label>
+          <label>Associa a una sezione specifica:
+            <select id="select-sezione-frase" style="max-width: 320px;">
+              <option value="generale">Generale (visibile in ogni campo)</option>
+              <option value="anamnesi_patologica_remota">Anamnesi patologica remota</option>
+              <option value="anamnesi_fisiologica">Anamnesi fisiologica</option>
+              <option value="anamnesi_familiare">Anamnesi familiare</option>
+              <option value="terapia_domiciliare">Terapia domiciliare</option>
+              <option value="anamnesi_neurologica">Anamnesi neurologica</option>
+              <option value="raccordo_anamnestico">Raccordo anamnestico</option>
+              <option value="esame_obiettivo">Esame obiettivo neurologico</option>
+              <option value="consigli_prescrizioni">Consigli e prescrizioni</option>
+            </select>
+          </label>
+          <div class="azioni-form">
+            <button type="submit">Aggiungi Frase</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Panel Associazioni Scale-Testo -->
+      <section class="pannello nascosto" id="sezione-impostazioni-associazioni">
+        <h2>Associazioni Scale-Testo</h2>
+        <p class="info-scheda">Personalizza le descrizioni cliniche che vengono generate in tempo reale compilando le scale.</p>
+        
+        <div class="selettore-scala-impostazioni" style="margin-bottom:1.5rem;">
+          <label>Seleziona la scala da modificare:
+            <select id="select-scala-impostazioni" onchange="caricaTabellaAssociazioni()">
+              <option value="alsfrs_r">ALSFRS-R</option>
+              <option value="mmt">MMT (Muscle Testing)</option>
+              <option value="pumns">PUMNS (Upper Motor Neuron)</option>
+              <option value="plsfrs">PLSFRS (Primary Lateral Sclerosis FRS)</option>
+              <option value="sara">SARA (Ataxia Rating Scale)</option>
+              <option value="sprs">SPRS (Spastic Paraplegia RS)</option>
+              <option value="mas">MAS (Modified Ashworth Scale)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="tabella-associazioni-contenitore" class="larga-griglia" style="margin-top: 1rem; overflow-x: auto;">
+          <table class="tabella-andamento" style="width: 100%;">
+            <thead>
+              <tr>
+                <th style="width: 25%;">Voce/Item</th>
+                <th style="width: 10%;">Punteggio</th>
+                <th style="width: 65%;">Frase Descrizione Associata</th>
+              </tr>
+            </thead>
+            <tbody id="corpo-tabella-associazioni"></tbody>
+          </table>
+        </div>
+
+        <div class="azioni-form" style="margin-top:1.5rem;">
+          <button type="button" id="btn-salva-associazioni">Salva tutte le associazioni</button>
+        </div>
+        <p id="messaggio-associazioni" class="nascosto"></p>
+      </section>
+
+      <!-- Panel Gestione Template Word -->
+      <section class="pannello nascosto" id="sezione-impostazioni-templates">
+        <h2>Gestione Template Word</h2>
+        <p class="info-scheda">Carica nuovi template <code>.docx</code> per la refertazione, oppure scarica quelli esistenti per modificarli in Word e ricaricarli.</p>
+        
+        <div class="riga-ricerca" style="margin-bottom:1.5rem; display: flex; gap: 1rem; flex-wrap: wrap;">
+          <button type="button" id="btn-genera-modello-riferimento" style="background:#2e7d32; margin-bottom: 0;">📝 Scarica modello di riferimento (.docx)</button>
+        </div>
+
+        <ul id="lista-templates-impostazioni" style="margin-bottom: 1.5rem; list-style: none; padding-left: 0;"></ul>
+
+        <!-- Sezione elenco tag copia-incolla (Fase 2 Task A) -->
+        <h3 style="margin-top: 2rem; margin-bottom: 0.5rem; color: #17567a; font-size: 1.15rem; font-weight: bold;">Guida ai Segnaposto (Tag)</h3>
+        <p class="info-scheda" style="margin-bottom: 1rem;">Usa questi tag all'interno dei tuoi file Word (.docx) per inserire i dati del paziente e della visita. Clicca su un tag per copiarlo negli appunti.</p>
+        <div style="max-height: 300px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 2rem; background: #fff;">
+          <table class="tabella-andamento" style="margin-top: 0; width: 100%; border: none;">
+            <thead>
+              <tr>
+                <th style="width: 45%;">Tag da inserire nel Word</th>
+                <th style="width: 40%;">Dato corrispondente</th>
+                <th style="width: 15%; text-align: center;">Copia</th>
+              </tr>
+            </thead>
+            <tbody id="corpo-tabella-tag-riferimento"></tbody>
+          </table>
+        </div>
+
+        <form id="form-carica-template" style="margin-top: 1.5rem;">
+          <label class="larga">Carica file template (.docx):
+            <input type="file" id="input-file-template" accept=".docx" required>
+          </label>
+          <div class="azioni-form">
+            <button type="submit">Carica Template</button>
+          </div>
+        </form>
+        <p id="messaggio-templates" class="nascosto"></p>
+      </section>
+
+      <!-- Panel Esportazione Dati -->
+      <section class="pannello nascosto" id="sezione-impostazioni-esportazione">
+        <h2>Esportazione Dati Clinici (.CSV)</h2>
+        <p class="info-scheda">Estrai ed esporta in formato CSV l'anagrafica dei pazienti o lo storico completo delle visite (con i punteggi totali di tutte le scale compilate e i parametri clinici).</p>
+        
+        <form id="form-esportazione-csv" style="margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1rem;">
+          <label class="larga">Seleziona il tipo di esportazione:
+            <select id="select-tipo-esportazione" style="max-width: 460px;">
+              <option value="visite">Storico Visite (un rigo per ciascuna visita — ideale per analisi longitudinali)</option>
+              <option value="pazienti">Anagrafica e Quadro Clinico (un rigo per ciascun paziente)</option>
+              <option value="neurofisiologia">Esami Neurofisiologici (ENG, EMG, PEM, PESS — una riga per parametro)</option>
+            </select>
+          </label>
+          
+          <div class="azioni-form" style="margin-top: 1rem;">
+            <button type="button" id="btn-esegui-esportazione-csv" style="background: #17567a;">Esporta Dati in CSV</button>
+          </div>
+        </form>
+        <p id="messaggio-esportazione" class="nascosto"></p>
+      </section>
+
+      <!-- Panel Sicurezza & 2FA (per tutti gli utenti) -->
+      <section class="pannello nascosto" id="sezione-impostazioni-sicurezza">
+        <h2>Sicurezza Account &amp; 2FA</h2>
+        <p class="info-scheda">Aggiorna la tua password personale e gestisci la verifica a due fattori (app Google/Microsoft Authenticator, opzionale).</p>
+
+        <form id="form-cambia-password" style="margin-top: 1rem;">
+          <fieldset>
+            <legend>Cambia password</legend>
+            <label class="larga">Password attuale
+              <input type="password" name="password_attuale" required autocomplete="current-password">
+            </label>
+            <label>Nuova password (minimo 10 caratteri)
+              <input type="password" name="nuova_password" required minlength="10" autocomplete="new-password">
+            </label>
+            <label>Conferma nuova password
+              <input type="password" name="conferma_password" required minlength="10" autocomplete="new-password">
+            </label>
+            <div class="azioni-form">
+              <button type="submit">Aggiorna password</button>
+            </div>
+          </fieldset>
+        </form>
+        <p id="messaggio-password" class="nascosto"></p>
+
+        <div style="margin-top: 1.5rem; border-top: 1px solid #d8dfe6; padding-top: 1.2rem;">
+          <h3 style="margin: 0 0 0.5rem; color: #17567a; font-size: 1rem;">Verifica a due fattori (2FA — TOTP)</h3>
+          <p class="info-scheda">Stato attuale: <strong id="stato-2fa-label">...</strong></p>
+
+          <div id="blocco-2fa-non-attiva" class="nascosto">
+            <button type="button" id="btn-prepara-2fa" style="background: #00796b;">Configura 2FA con Authenticator</button>
+            <div id="box-setup-2fa" class="nascosto">
+              <div class="box-qr-2fa">
+                <img id="img-qr-2fa" alt="QR Code 2FA">
+                <div style="flex: 1; min-width: 220px;">
+                  <p style="margin: 0 0 0.5rem; font-size: 0.9rem;">1. Scansiona il QR con <strong>Google Authenticator</strong> o <strong>Microsoft Authenticator</strong>.</p>
+                  <p style="margin: 0 0 0.7rem; font-size: 0.84rem; color: #475569;">Oppure inserisci manualmente la chiave:<br><code id="codice-segreto-2fa" style="font-size: 0.92rem; background: #e2e8f0; padding: 0.2rem 0.4rem; border-radius: 4px;"></code></p>
+                  <form id="form-attiva-2fa" style="display: flex; gap: 0.5rem; align-items: flex-end;">
+                    <label style="margin: 0; flex: 1;">2. Inserisci codice a 6 cifre
+                      <input type="text" name="codice" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="123456">
+                    </label>
+                    <button type="submit" style="background: #2e7d32;">Attiva 2FA</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="blocco-2fa-attiva" class="nascosto">
+            <form id="form-disattiva-2fa" style="display: flex; gap: 0.6rem; align-items: flex-end; max-width: 480px;">
+              <label style="margin: 0; flex: 1;">Password attuale per disattivare 2FA
+                <input type="password" name="password" required autocomplete="current-password">
+              </label>
+              <button type="submit" style="background: #9c2b23;">Disattiva 2FA</button>
+            </form>
+          </div>
+          <p id="messaggio-2fa" class="nascosto"></p>
+        </div>
+      </section>
+
+      <!-- Panel Utenti & Audit (solo Admin) -->
+      <section class="pannello nascosto" id="sezione-impostazioni-utenti">
+        <h2>Gestione Utenti (Admin &amp; Medico)</h2>
+        <p class="info-scheda">Crea account per i colleghi dell'ambulatorio, gestisci i ruoli, resetta password temporanee o disattiva account non più attivi.</p>
+
+        <div style="overflow-x: auto; margin-bottom: 1.5rem;">
+          <table class="tabella-andamento" id="tabella-utenti">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Nome completo</th>
+                <th>Ruolo</th>
+                <th>Stato</th>
+                <th>2FA</th>
+                <th>Ultimo accesso</th>
+                <th>Azioni</th>
+              </tr>
+            </thead>
+            <tbody id="corpo-tabella-utenti"></tbody>
+          </table>
+        </div>
+
+        <form id="form-nuovo-utente">
+          <fieldset>
+            <legend>Crea nuovo utente</legend>
+            <label>Nome e Cognome
+              <input type="text" name="nome_completo" required placeholder="es. Dr.ssa Giulia Bianchi">
+            </label>
+            <label>Username (minuscolo, senza spazi)
+              <input type="text" name="username" required pattern="[a-z0-9._-]{3,32}" placeholder="es. g.bianchi">
+            </label>
+            <label>Ruolo
+              <select name="ruolo">
+                <option value="medico">Medico</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+            <label>Password temporanea (min 10 caratteri)
+              <input type="password" name="password" required minlength="10" autocomplete="new-password" placeholder="Dovrà cambiarla al primo accesso">
+            </label>
+            <div class="azioni-form">
+              <button type="submit" style="background: #2e7d32;">+ Crea utente</button>
+            </div>
+          </fieldset>
+        </form>
+        <p id="messaggio-utenti" class="nascosto"></p>
+
+        <div style="margin-top: 2rem; border-top: 1px solid #d8dfe6; padding-top: 1.2rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
+            <h3 style="margin: 0; color: #17567a; font-size: 1rem;">Audit Log (ultimi 100 eventi)</h3>
+            <button type="button" id="btn-aggiorna-audit" style="background: #475569; font-size: 0.84rem; padding: 0.35rem 0.7rem;">↻ Aggiorna</button>
+          </div>
+          <div style="max-height: 320px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px;">
+            <table class="tabella-andamento" style="margin-top: 0; border: none;">
+              <thead>
+                <tr>
+                  <th>Data/Ora (UTC)</th>
+                  <th>Utente</th>
+                  <th>Azione</th>
+                  <th>IP</th>
+                  <th>Dettaglio</th>
+                </tr>
+              </thead>
+              <tbody id="corpo-tabella-audit"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // Riferimenti agli elementi della pagina.
+    const campoRicerca = document.getElementById("campo-ricerca");
+    const lista = document.getElementById("lista-risultati");
+    const nessunRisultato = document.getElementById("nessun-risultato");
+    const titoloRisultati = document.getElementById("titolo-risultati");
+    const pannelloNuovo = document.getElementById("pannello-nuovo");
+    const formNuovo = document.getElementById("form-nuovo");
+    const messaggio = document.getElementById("messaggio");
+    const pannelloScheda = document.getElementById("pannello-scheda");
+    const formScheda = document.getElementById("form-scheda");
+    const messaggioScheda = document.getElementById("messaggio-scheda");
+
+    // ID del paziente attualmente aperto nella scheda (null = nessuno).
+    let idSchedaAperta = null;
+
+    // Nuovi riferimenti per navigazione, grafici e impostazioni (Fase 2)
+    const tabPazienti = document.getElementById("tab-pazienti");
+    const tabImpostazioni = document.getElementById("tab-impostazioni");
+    const schermataPazienti = document.getElementById("schermata-pazienti");
+    const schermataImpostazioni = document.getElementById("schermata-impostazioni");
+    const pannelloAndamentoPaziente = document.getElementById("pannello-andamento-paziente");
+    const btnAndamentoClinico = document.getElementById("btn-andamento-clinico");
+
+    let cacheAssociazioni = [];
+    let listaFrasiRapide = [];
+    let graficoAndamentoIstanza = null;
+    let mediciSelezionatiVisita = [];
+
+    function calcolaEta(dataNascitaStr, dataRiferimentoStr) {
+      if (!dataNascitaStr) return "";
+      const nascita = new Date(dataNascitaStr);
+      if (isNaN(nascita.getTime())) return "";
+      const rif = dataRiferimentoStr ? new Date(dataRiferimentoStr) : new Date();
+      if (isNaN(rif.getTime())) return "";
+      
+      let eta = rif.getFullYear() - nascita.getFullYear();
+      const m = rif.getMonth() - nascita.getMonth();
+      if (m < 0 || (m === 0 && rif.getDate() < nascita.getDate())) {
+        eta--;
+      }
+      return eta >= 0 ? eta : 0;
+    }
+
+    // ----- Gestione errori di comunicazione, CSRF e Sessione -----
+
+    const erroreGlobale = document.getElementById("errore-globale");
+    let utenteCorrente = null;
+
+    function ottieniCsrfToken() {
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      return meta ? meta.getAttribute("content") : "";
+    }
+
+    // Tutte le chiamate al server passano da qui: aggiunge X-CSRF-Token sui
+    // metodi mutanti, gestisce la scadenza sessione (401 -> /login) e il banner errori.
+    async function chiamaApi(url, opzioni = {}) {
+      try {
+        const separatore = url.includes("?") ? "&" : "?";
+        const urlSenzaCache = url + separatore + "_t=" + new Date().getTime();
+
+        const opts = { ...opzioni };
+        const metodo = (opts.method || "GET").toUpperCase();
+        const headers = new Headers(opts.headers || {});
+        if (["POST", "PUT", "DELETE", "PATCH"].includes(metodo)) {
+          const csrf = ottieniCsrfToken();
+          if (csrf) headers.set("X-CSRF-Token", csrf);
+        }
+        opts.headers = headers;
+
+        const risposta = await fetch(urlSenzaCache, opts);
+        erroreGlobale.classList.add("nascosto");
+
+        if (risposta.status === 401) {
+          window.location.href = "/login?scaduta=1";
+          throw new Error("Sessione scaduta");
+        }
+        return risposta;
+      } catch (e) {
+        if (e && e.message === "Sessione scaduta") throw e;
+        erroreGlobale.textContent =
+          "Impossibile comunicare con il server. Verifica la connessione e riprova.";
+        erroreGlobale.classList.remove("nascosto");
+        throw e;
+      }
+    }
+
+    function scaricaBlob(blob, nomeFile) {
+      const urlObj = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = urlObj;
+      a.download = nomeFile;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(urlObj), 2000);
+    }
+
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      try {
+        await chiamaApi("/api/auth/logout", { method: "POST" });
+      } finally {
+        window.location.href = "/login";
+      }
+    });
+
+    // ----- Navigazione e Schermate (Desktop Web App) -----
+
+    let tabPazienteAttiva = "anagrafica";
+
+    function aggiornaStatoVuoto() {
+      const statoVuoto = document.getElementById("stato-vuoto-paziente");
+      const barraPaz = document.getElementById("barra-paziente-attivo");
+      const nuovoAperto = !pannelloNuovo.classList.contains("nascosto");
+      const haPaziente = Boolean(idSchedaAperta);
+      if (statoVuoto) statoVuoto.classList.toggle("nascosto", haPaziente || nuovoAperto);
+      if (barraPaz) barraPaz.classList.toggle("nascosto", !haPaziente);
+    }
+
+    async function selezionaTabPaziente(tab) {
+      if (!idSchedaAperta) return;
+      tabPazienteAttiva = tab;
+      document.querySelectorAll(".paz-tab-btn").forEach(b => {
+        b.classList.toggle("attivo", b.dataset.pazTab === tab);
+      });
+
+      pannelloNuovo.classList.add("nascosto");
+      pannelloScheda.classList.toggle("nascosto", tab !== "anagrafica" && tab !== "visite");
+      document.getElementById("form-scheda").classList.toggle("nascosto", tab !== "anagrafica");
+      document.getElementById("blocco-visite").classList.toggle("nascosto", tab !== "visite");
+      pannelloClinica.classList.toggle("nascosto", tab !== "clinica");
+      pannelloNeuro.classList.toggle("nascosto", tab !== "neuro");
+      pannelloAndamentoPaziente.classList.toggle("nascosto", tab !== "andamento");
+      if (tab !== "visite") {
+        pannelloVisita.classList.add("nascosto");
+      }
+
+      if (tab === "clinica") {
+        await caricaQuadroClinicoPaziente();
+      } else if (tab === "neuro") {
+        await apriPannelloNeuroPaziente();
+      } else if (tab === "andamento") {
+        await apriAndamento();
+      } else if (tab === "visite") {
+        caricaVisite(idSchedaAperta);
+      }
+      aggiornaStatoVuoto();
+    }
+
+    function cambiaSchermata(nomeSchermata) {
+      if (nomeSchermata === "pazienti") {
+        tabPazienti.classList.add("attivo");
+        tabImpostazioni.classList.remove("attivo");
+        schermataPazienti.classList.remove("nascosto");
+        schermataImpostazioni.classList.add("nascosto");
+      } else if (nomeSchermata === "impostazioni") {
+        tabPazienti.classList.remove("attivo");
+        tabImpostazioni.classList.add("attivo");
+        schermataPazienti.classList.add("nascosto");
+        schermataImpostazioni.classList.remove("nascosto");
+        inizializzaImpostazioni();
+      }
+    }
+
+    function cambiaSottoImpostazione(sottoTab) {
+      const tabs = ["frasi", "associazioni", "templates", "esportazione", "sicurezza", "utenti"];
+      tabs.forEach(t => {
+        const btn = document.getElementById("sub-tab-" + t);
+        const sec = document.getElementById("sezione-impostazioni-" + t);
+        if (!btn || !sec) return;
+        if (t === sottoTab) {
+          btn.classList.add("attivo");
+          sec.classList.remove("nascosto");
+        } else {
+          btn.classList.remove("attivo");
+          sec.classList.add("nascosto");
+        }
+      });
+      
+      if (sottoTab === "frasi") {
+        renderListaFrasiImpostazioni();
+      } else if (sottoTab === "associazioni") {
+        caricaTabellaAssociazioni();
+      } else if (sottoTab === "templates") {
+        caricaTemplatesImpostazioni();
+        renderTabellaTag();
+      } else if (sottoTab === "sicurezza") {
+        aggiornaStatoSicurezzaUI();
+      } else if (sottoTab === "utenti") {
+        caricaUtentiAdmin();
+        caricaAuditAdmin();
+      }
+    }
+
+    async function caricaFrasiRapide() {
+      try {
+        const risp = await chiamaApi("/api/frasi");
+        if (risp.ok) {
+          listaFrasiRapide = await risp.json();
+        }
+      } catch (e) {
+        console.error("Errore caricamento frasi rapide:", e);
+      }
+    }
+
+    async function ricaricaSelettoriFrasi() {
+      await caricaFrasiRapide();
+      const selettori = document.querySelectorAll(".select-frasi-ricorrenti");
+      selettori.forEach(sel => {
+        const valSelezionato = sel.value;
+        const sezId = sel.getAttribute("data-sezione-id") || "";
+        sel.innerHTML = "";
+        
+        const optDefault = document.createElement("option");
+        optDefault.value = "";
+        optDefault.textContent = "⚡ Inserisci frase ricorrente...";
+        sel.appendChild(optDefault);
+        
+        listaFrasiRapide.forEach(frase => {
+          const fraseSez = frase.sezione_id || "generale";
+          if (fraseSez === "generale" || fraseSez === sezId) {
+            const opt = document.createElement("option");
+            opt.value = frase.testo;
+            opt.textContent = frase.testo.length > 70 ? frase.testo.slice(0, 70) + "..." : frase.testo;
+            sel.appendChild(opt);
+          }
+        });
+        sel.value = valSelezionato;
+      });
+    }
+
+    async function caricaAssociazioni() {
+      try {
+        const risp = await chiamaApi("/api/associazioni");
+        if (risp.ok) {
+          cacheAssociazioni = await risp.json();
+        }
+      } catch (e) {
+        console.error("Errore caricamento associazioni scale:", e);
+      }
+    }
+
+    // Inizializza tutte le impostazioni
+    async function inizializzaImpostazioni(tabIniziale = null) {
+      await caricaFrasiRapide();
+      await caricaAssociazioni();
+      if (tabIniziale) {
+        cambiaSottoImpostazione(tabIniziale);
+      } else if (utenteCorrente && utenteCorrente.deve_cambiare_password) {
+        cambiaSottoImpostazione("sicurezza");
+      } else {
+        cambiaSottoImpostazione("frasi");
+      }
+    }
+
+    // Mappa per visualizzare nomi delle sezioni più leggibili nelle impostazioni
+    const NOMI_SEZIONI_FRASI = {
+      generale: "Generale",
+      anamnesi_patologica_remota: "Anamn. patol. rem.",
+      anamnesi_fisiologica: "Anamn. fisiol.",
+      anamnesi_familiare: "Anamn. fam.",
+      terapia_domiciliare: "Terapia dom.",
+      anamnesi_neurologica: "Anamn. neurol.",
+      raccordo_anamnestico: "Raccordo anam.",
+      esame_obiettivo: "Esam. ob. neurol.",
+      consigli_prescrizioni: "Consigli presc."
+    };
+
+    // Rileva e disegna le frasi nella schermata delle impostazioni
+    function renderListaFrasiImpostazioni() {
+      const contenitore = document.getElementById("lista-frasi-impostazioni");
+      contenitore.innerHTML = "";
+      
+      if (listaFrasiRapide.length === 0) {
+        contenitore.innerHTML = '<p class="info-scheda">Nessuna frase rapida presente.</p>';
+        return;
+      }
+      
+      listaFrasiRapide.forEach(frase => {
+        const riga = document.createElement("div");
+        riga.className = "riga-frase-gestione";
+        riga.style.display = "flex";
+        riga.style.gap = "0.5rem";
+        riga.style.marginBottom = "0.5rem";
+        riga.style.alignItems = "center";
+        
+        const labelSezione = document.createElement("span");
+        labelSezione.style.fontSize = "0.78rem";
+        labelSezione.style.padding = "0.3rem 0.5rem";
+        labelSezione.style.background = "#e2e8f0";
+        labelSezione.style.borderRadius = "4px";
+        labelSezione.style.color = "#4a5568";
+        labelSezione.style.fontWeight = "600";
+        labelSezione.style.minWidth = "120px";
+        labelSezione.style.textAlign = "center";
+        labelSezione.textContent = NOMI_SEZIONI_FRASI[frase.sezione_id] || frase.sezione_id || "Generale";
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = frase.testo;
+        input.style.flex = "1";
+        input.style.margin = "0";
+        
+        const btnSalva = document.createElement("button");
+        btnSalva.type = "button";
+        btnSalva.textContent = "Salva";
+        btnSalva.style.background = "#2e7d32";
+        btnSalva.style.padding = "0.4rem 0.8rem";
+        btnSalva.style.fontSize = "0.85rem";
+        btnSalva.addEventListener("click", async () => {
+          const nuovoTesto = input.value.trim();
+          if (!nuovoTesto) return;
+          const risp = await chiamaApi("/api/frasi/" + frase.id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ testo: nuovoTesto, sezione_id: frase.sezione_id || "generale" })
+          });
+          if (risp.ok) {
+            alert("Frase aggiornata!");
+            await ricaricaSelettoriFrasi();
+            renderListaFrasiImpostazioni();
+          } else {
+            alert("Errore durante l'aggiornamento");
+          }
+        });
+        
+        const btnElimina = document.createElement("button");
+        btnElimina.type = "button";
+        btnElimina.textContent = "Elimina";
+        btnElimina.style.background = "#c62828";
+        btnElimina.style.padding = "0.4rem 0.8rem";
+        btnElimina.style.fontSize = "0.85rem";
+        btnElimina.addEventListener("click", async () => {
+          if (!confirm("Sei sicuro di voler eliminare questa frase rapida?")) return;
+          const risp = await chiamaApi("/api/frasi/" + frase.id, {
+            method: "DELETE"
+          });
+          if (risp.ok) {
+            await ricaricaSelettoriFrasi();
+            renderListaFrasiImpostazioni();
+          } else {
+            alert("Errore durante l'eliminazione");
+          }
+        });
+        
+        riga.appendChild(labelSezione);
+        riga.appendChild(input);
+        riga.appendChild(btnSalva);
+        riga.appendChild(btnElimina);
+        contenitore.appendChild(riga);
+      });
+    }
+
+    // Gestione Form Nuova Frase nelle impostazioni
+    document.getElementById("form-nuova-frase").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const textarea = document.getElementById("input-nuova-frase");
+      const selectSezione = document.getElementById("select-sezione-frase");
+      const testo = textarea.value.trim();
+      const sezioneId = selectSezione.value;
+      if (!testo) return;
+      
+      const risp = await chiamaApi("/api/frasi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ testo: testo, sezione_id: sezioneId })
+      });
+      if (risp.ok) {
+        textarea.value = "";
+        await ricaricaSelettoriFrasi();
+        renderListaFrasiImpostazioni();
+      } else {
+        alert("Errore durante il salvataggio della frase.");
+      }
+    });
+
+    // Carica la tabella delle associazioni scale-testo
+    function caricaTabellaAssociazioni() {
+      const scalaScelta = document.getElementById("select-scala-impostazioni").value;
+      const corpoTabella = document.getElementById("corpo-tabella-associazioni");
+      corpoTabella.innerHTML = "";
+      
+      // Filtra le associazioni in base alla scala scelta
+      const filtrate = cacheAssociazioni.filter(a => a.scala === scalaScelta);
+      
+      filtrate.forEach(a => {
+        const tr = document.createElement("tr");
+        
+        // Voce/Item
+        const tdVoce = document.createElement("td");
+        tdVoce.textContent = a.voce_id.replace(/_/g, " ").toUpperCase();
+        
+        // Punteggio
+        const tdPunt = document.createElement("td");
+        tdPunt.textContent = a.punteggio;
+        tdPunt.style.textAlign = "center";
+        
+        // Testo
+        const tdTesto = document.createElement("td");
+        const inputTesto = document.createElement("textarea");
+        inputTesto.rows = 2;
+        inputTesto.value = a.testo;
+        inputTesto.style.width = "100%";
+        inputTesto.style.margin = "0";
+        inputTesto.style.boxSizing = "border-box";
+        inputTesto.dataset.scala = a.scala;
+        inputTesto.dataset.voce = a.voce_id;
+        inputTesto.dataset.punteggio = a.punteggio;
+        
+        tdTesto.appendChild(inputTesto);
+        tr.appendChild(tdVoce);
+        tr.appendChild(tdPunt);
+        tr.appendChild(tdTesto);
+        corpoTabella.appendChild(tr);
+      });
+    }
+
+    // Salva tutte le associazioni digitate
+    document.getElementById("btn-salva-associazioni").addEventListener("click", async () => {
+      const textareas = document.querySelectorAll("#corpo-tabella-associazioni textarea");
+      const associazioni = [];
+      textareas.forEach(ta => {
+        associazioni.push({
+          scala: ta.dataset.scala,
+          voce_id: ta.dataset.voce,
+          punteggio: parseFloat(ta.dataset.punteggio),
+          testo: ta.value.trim()
+        });
+      });
+      
+      const msg = document.getElementById("messaggio-associazioni");
+      msg.classList.remove("nascosto");
+      msg.className = "ok";
+      msg.textContent = "Salvataggio associazioni in corso...";
+      
+      const risp = await chiamaApi("/api/associazioni", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ associazioni: associazioni })
+      });
+      if (risp.ok) {
+        msg.textContent = "Tutte le associazioni salvate con successo!";
+        await caricaAssociazioni();
+        if (visitaAperta) {
+          mascheraAperta.sezioni.forEach(s => aggiornaTestoSintesiScale(s.id));
+        }
+      } else {
+        msg.className = "errore";
+        msg.textContent = "Errore durante il salvataggio delle associazioni.";
+      }
+    });
+
+    // --- Gestione Esportazione CSV (Web-Native) ---
+    document.getElementById("btn-esegui-esportazione-csv").addEventListener("click", async () => {
+      const tipo = document.getElementById("select-tipo-esportazione").value;
+      
+      const includiAnagrafica = confirm(
+        "Vuoi includere i dati anagrafici identificativi dei pazienti (Nome, Cognome, Codice Fiscale, ecc.) nel file CSV?\n\n" +
+        "• Clicca su OK per esportare il file con i dati identificativi.\n" +
+        "• Clicca su ANNULLA per esportare in modalità ANONIMA (consigliata per scopi di ricerca)."
+      );
+      const anonimizza = !includiAnagrafica;
+      
+      const msg = document.getElementById("messaggio-esportazione");
+      msg.classList.remove("nascosto");
+      msg.className = "ok";
+      msg.textContent = "Generazione CSV in corso...";
+
+      try {
+        const risp = await chiamaApi(`/api/esporta/csv?tipo=${encodeURIComponent(tipo)}&anonimizza=${anonimizza}`);
+        if (risp.ok) {
+          const blob = await risp.blob();
+          const nomeFile = `esportazione_${tipo}_${anonimizza ? 'anonima' : 'completa'}.csv`;
+          scaricaBlob(blob, nomeFile);
+          msg.textContent = `File ${nomeFile} scaricato con successo!`;
+        } else {
+          const err = await risp.json();
+          msg.className = "errore";
+          msg.textContent = "Errore: " + (err.errore || "esportazione non riuscita");
+        }
+      } catch (e) {
+        msg.className = "errore";
+        msg.textContent = "Errore durante l'esportazione CSV.";
+      }
+      
+      setTimeout(() => {
+        msg.classList.add("nascosto");
+      }, 4500);
+    });
+
+    // Gestione templates nella pagina impostazioni (Web-Native: Scarica / Elimina / Carica)
+    async function caricaTemplatesImpostazioni() {
+      const risp = await chiamaApi("/api/templates");
+      const listaUl = document.getElementById("lista-templates-impostazioni");
+      listaUl.innerHTML = "";
+      if (risp.ok) {
+        const templates = await risp.json();
+        if (templates.length === 0) {
+          listaUl.innerHTML = "<li>Nessun template presente sul server.</li>";
+          return;
+        }
+        templates.forEach(t => {
+          const li = document.createElement("li");
+          li.style.display = "flex";
+          li.style.justifyContent = "space-between";
+          li.style.alignItems = "center";
+          li.style.gap = "0.6rem";
+          li.style.padding = "0.5rem 0.7rem";
+          li.style.background = "#f1f5f9";
+          li.style.borderRadius = "6px";
+          li.style.marginBottom = "0.5rem";
+          
+          const span = document.createElement("span");
+          span.textContent = "📄 " + t;
+
+          const azioni = document.createElement("div");
+          azioni.style.display = "flex";
+          azioni.style.gap = "0.4rem";
+
+          const aScarica = document.createElement("a");
+          aScarica.href = "/api/templates/" + encodeURIComponent(t);
+          aScarica.textContent = "⬇ Scarica";
+          aScarica.style.background = "#17567a";
+          aScarica.style.color = "#fff";
+          aScarica.style.padding = "0.3rem 0.6rem";
+          aScarica.style.borderRadius = "4px";
+          aScarica.style.fontSize = "0.82rem";
+          aScarica.style.textDecoration = "none";
+
+          const btnDel = document.createElement("button");
+          btnDel.type = "button";
+          btnDel.textContent = "Elimina";
+          btnDel.style.background = "#9c2b23";
+          btnDel.style.padding = "0.3rem 0.6rem";
+          btnDel.style.fontSize = "0.82rem";
+          btnDel.addEventListener("click", async () => {
+            if (!confirm(`Eliminare il template "${t}"?`)) return;
+            const rDel = await chiamaApi("/api/templates/" + encodeURIComponent(t), { method: "DELETE" });
+            if (rDel.ok) await caricaTemplatesImpostazioni();
+          });
+
+          azioni.append(aScarica, btnDel);
+          li.append(span, azioni);
+          listaUl.appendChild(li);
+        });
+      }
+    }
+
+    {% raw %}
+    // Lista di tutti i tag disponibili per i template (Fase 2 Task A)
+    const LISTA_TAG_TEMPLATE = [
+      { tag: "{{ paziente.nome }}", desc: "Nome del paziente" },
+      { tag: "{{ paziente.cognome }}", desc: "Cognome del paziente" },
+      { tag: "{{ paziente.data_nascita }}", desc: "Data di nascita del paziente (GG/MM/AAAA)" },
+      { tag: "{{ paziente.sesso }}", desc: "Sesso del paziente (M / F)" },
+      { tag: "{{ paziente.codice_fiscale }}", desc: "Codice fiscale (se presente)" },
+      { tag: "{{ paziente.luogo_nascita }}", desc: "Luogo di nascita" },
+      { tag: "{{ paziente.indirizzo }}", desc: "Indirizzo di residenza" },
+      { tag: "{{ paziente.telefono }}", desc: "Numero di telefono" },
+      { tag: "{{ paziente.email }}", desc: "Indirizzo email" },
+      { tag: "{{ paziente.consenso }}", desc: "Consenso ricerca/registro (si/no)" },
+      { tag: "{{ paziente.data_consenso }}", desc: "Data firma consenso" },
+      { tag: "{{ visita.tipo_label }}", desc: "Tipo di visita in chiaro (es. Prima visita, Controllo)" },
+      { tag: "{{ visita.setting_label }}", desc: "Setting (es. Ambulatorio, Day hospital)" },
+      { tag: "{{ visita.data_visita }}", desc: "Data della visita (GG/MM/AAAA)" },
+      { tag: "{{ visita.stato }}", desc: "Stato della visita (bozza, completata)" },
+      { tag: "{{ visita.medici_label }}", desc: "Elenco dei medici della visita (es. Dr. Rossi, Dr. Bianchi)" },
+      { tag: "{{ scheda.diagnosi }}", desc: "Diagnosi (dalla scheda clinica)" },
+      { tag: "{{ scheda.criterio_diagnostico }}", desc: "Criterio diagnostico (El Escorial / Gold Coast)" },
+      { tag: "{{ scheda.data_esordio }}", desc: "Data di esordio dei sintomi" },
+      { tag: "{{ scheda.sede_esordio }}", desc: "Sede d'esordio dei sintomi (es. Bulbare, Spinale)" },
+      { tag: "{{ scheda.lato_esordio }}", desc: "Lato d'esordio (DX / SX / Bilaterale)" },
+      { tag: "{{ scheda.segni_iniziali_label }}", desc: "Segni iniziali di malattia" },
+      { tag: "{{ scheda.data_diagnosi }}", desc: "Data della diagnosi formale" },
+      { tag: "{{ scheda.data_niv }}", desc: "Data inizio NIV (se eseguita)" },
+      { tag: "{{ scheda.data_peg }}", desc: "Data del posizionamento PEG (se eseguita)" },
+      { tag: "{{ scheda.data_tracheostomia }}", desc: "Data della tracheostomia (se eseguita)" },
+      { tag: "{{ scheda.altezza_cm }}", desc: "Altezza del paziente (cm)" },
+      { tag: "{{ scheda.peso_buona_salute }}", desc: "Peso in buona salute riferito dal paziente (kg)" },
+      { tag: "{{ scheda.bmi_abituale }}", desc: "BMI abituale calcolato automaticamente" },
+      { tag: "{{ scheda.anni_istruzione }}", desc: "Anni di istruzione / scolarità" },
+      { tag: "{{ scheda.familiarita_label }}", desc: "Familiarità neurologica (SLA, Demenza, Parkinson)" },
+      { tag: "{{ scheda.biobanca_label }}", desc: "Campioni biologici in biobanca" },
+      { tag: "{{ scheda.stato_paziente.stato }}", desc: "Stato del paziente (in_follow_up, deceduto, ...)" },
+      { tag: "{{ scheda.genetica.stato }}", desc: "Stato percorso genetico (es. Risultati disponibili, In corso, Non eseguita)" },
+      { tag: "{{ scheda.genetica.geni }}", desc: "Elenco geni analizzati (es. C9orf72, SOD1)" },
+      { tag: "{{ scheda.genetica.risultato }}", desc: "Riepilogo esiti genetici (es. C9orf72: MUTATO, SOD1: Negativo)" },
+      { tag: "{{ visita.dati.parametri_clinici.peso }}", desc: "Peso misurato alla visita (kg)" },
+      { tag: "{{ visita.dati.parametri_clinici.bmi }}", desc: "BMI alla visita (calcolato se altezza presente)" },
+      { tag: "{{ visita.dati.parametri_clinici.fvc }}", desc: "Valore FVC (%)" },
+      { tag: "{{ visita.dati.parametri_clinici.fvc_litri }}", desc: "Valore FVC (Litri)" },
+      { tag: "{{ visita.dati.parametri_clinici.data_esame_fvc }}", desc: "Data dell'esame FVC" },
+      { tag: "{{ visita.dati.anamnesi_patologica_remota.testo }}", desc: "Testo dell'anamnesi patologica remota" },
+      { tag: "{{ visita.dati.anamnesi_fisiologica.testo }}", desc: "Testo dell'anamnesi fisiologica" },
+      { tag: "{{ visita.dati.anamnesi_familiare.testo }}", desc: "Testo dell'anamnesi familiare" },
+      { tag: "{{ visita.dati.terapia_domiciliare.testo }}", desc: "Testo della terapia domiciliare" },
+      { tag: "{{ visita.dati.anamnesi_neurologica.testo }}", desc: "Testo dell'anamnesi neurologica" },
+      { tag: "{{ visita.dati.raccordo_anamnestico.testo }}", desc: "Testo libero del raccordo anamnestico" },
+      { tag: "{{ visita.dati.raccordo_anamnestico.alsfrs_totale }}", desc: "Totale scala ALSFRS-R (es. 42/48)" },
+      { tag: "{{ visita.dati.raccordo_anamnestico.plsfrs_totale }}", desc: "Totale scala PLS-FRS (es. 35/80)" },
+      { tag: "{{ visita.dati.esame_obiettivo.testo }}", desc: "Testo dell'esame obiettivo neurologico" },
+      { tag: "{{ visita.dati.esame_obiettivo.mmt_totale }}", desc: "Totale scala MMT (es. 55/60)" },
+      { tag: "{{ visita.dati.esame_obiettivo.pumns_totale }}", desc: "Totale scala PUMNS (es. 12/32)" },
+      { tag: "{{ visita.dati.esame_obiettivo.sara_totale }}", desc: "Totale scala SARA (es. 7.5/40)" },
+      { tag: "{{ visita.dati.esame_obiettivo.sprs_totale }}", desc: "Totale scala SPRS (es. 14/52)" },
+      { tag: "{{ visita.dati.consigli_prescrizioni.testo }}", desc: "Testo di consigli e prescrizioni" },
+      { tag: "{% for s in sezioni %}", desc: "Inizio ciclo per iterare su tutte le sezioni" },
+      { tag: "{{ s.titolo }}", desc: "Titolo della sezione corrente (nel ciclo)" },
+      { tag: "{{ s.testo }}", desc: "Testo libero della sezione corrente (nel ciclo)" },
+      { tag: "{% for c in s.campi %}", desc: "Inizio ciclo per iterare sui campi della sezione" },
+      { tag: "{{ c.titolo }}", desc: "Etichetta del campo o scala (nel ciclo)" },
+      { tag: "{{ c.valore }}", desc: "Valore inserito nel campo (nel ciclo)" },
+      { tag: "{{ c.totale }}", desc: "Totale della scala (se il campo è una scala)" },
+      { tag: "{% endfor %}", desc: "Fine ciclo campi" },
+      { tag: "{% endfor %}", desc: "Fine ciclo sezioni" }
+    ];
+    {% endraw %}
+
+    function renderTabellaTag() {
+      const corpo = document.getElementById("corpo-tabella-tag-riferimento");
+      if (!corpo) return;
+      corpo.innerHTML = "";
+      
+      LISTA_TAG_TEMPLATE.forEach(item => {
+        const tr = document.createElement("tr");
+        
+        const tdTag = document.createElement("td");
+        const code = document.createElement("code");
+        code.textContent = item.tag;
+        code.style.background = "#f1f5f9";
+        code.style.padding = "0.2rem 0.4rem";
+        code.style.borderRadius = "4px";
+        code.style.fontSize = "0.85rem";
+        code.style.color = "#0f172a";
+        code.style.cursor = "pointer";
+        code.title = "Clicca per copiare";
+        code.addEventListener("click", () => copiaTag(item.tag, code));
+        tdTag.appendChild(code);
+        
+        const tdDesc = document.createElement("td");
+        tdDesc.textContent = item.desc;
+        
+        const tdAzione = document.createElement("td");
+        tdAzione.style.textAlign = "center";
+        const btnCopia = document.createElement("button");
+        btnCopia.type = "button";
+        btnCopia.textContent = "📋 Copia";
+        btnCopia.style.fontSize = "0.78rem";
+        btnCopia.style.padding = "0.25rem 0.5rem";
+        btnCopia.style.margin = "0";
+        btnCopia.style.background = "#1e88e5";
+        btnCopia.addEventListener("click", () => copiaTag(item.tag, btnCopia));
+        tdAzione.appendChild(btnCopia);
+        
+        tr.appendChild(tdTag);
+        tr.appendChild(tdDesc);
+        tr.appendChild(tdAzione);
+        corpo.appendChild(tr);
+      });
+    }
+
+    async function copiaTag(testo, elemento) {
+      try {
+        await navigator.clipboard.writeText(testo);
+        const testoOriginale = elemento.textContent;
+        if (elemento.tagName === "BUTTON") {
+          elemento.textContent = "✅ Copiato!";
+          elemento.style.background = "#2e7d32";
+        } else {
+          const bgOriginale = elemento.style.background;
+          elemento.style.background = "#dcfce7";
+          elemento.title = "Copiato!";
+          setTimeout(() => {
+            elemento.style.background = bgOriginale;
+            elemento.title = "Clicca per copiare";
+          }, 1500);
+          return;
+        }
+        setTimeout(() => {
+          if (elemento.tagName === "BUTTON") {
+            elemento.textContent = testoOriginale;
+            elemento.style.background = "#1e88e5";
+          }
+        }, 1500);
+      } catch (err) {
+        console.error("Errore copia tag:", err);
+      }
+    }
+
+    document.getElementById("btn-genera-modello-riferimento").addEventListener("click", async () => {
+      const btn = document.getElementById("btn-genera-modello-riferimento");
+      btn.textContent = "⏳ Generazione in corso...";
+      btn.disabled = true;
+      try {
+        const risp = await chiamaApi("/api/templates/genera-modello", { method: "POST" });
+        if (risp.ok) {
+          const blob = await risp.blob();
+          scaricaBlob(blob, "modello_riferimento.docx");
+        } else {
+          const err = await risp.json();
+          alert("Errore: " + err.errore);
+        }
+      } catch (err) {
+        alert("Errore di connessione: " + err.message);
+      } finally {
+        btn.textContent = "📝 Scarica modello di riferimento (.docx)";
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("form-carica-template").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("input-file-template");
+      const file = input.files[0];
+      if (!file) return;
+      
+      const formData = new FormData();
+      formData.append("file", file);
+      
+      const msg = document.getElementById("messaggio-templates");
+      msg.classList.remove("nascosto");
+      msg.className = "ok";
+      msg.textContent = "Caricamento template in corso...";
+      
+      const risp = await chiamaApi("/api/templates/carica", {
+        method: "POST",
+        body: formData
+      });
+      if (risp.ok) {
+        msg.textContent = "Template caricato con successo!";
+        input.value = "";
+        await caricaTemplatesImpostazioni();
+        const selectTemp = document.getElementById("select-template");
+        if (selectTemp) {
+          const rispTemp = await chiamaApi("/api/templates");
+          if (rispTemp.ok) {
+            const list = await rispTemp.json();
+            selectTemp.innerHTML = "";
+            list.forEach(t => {
+              const opt = document.createElement("option");
+              opt.value = t;
+              opt.textContent = t;
+              selectTemp.appendChild(opt);
+            });
+          }
+        }
+      } else {
+        const err = await risp.json();
+        msg.className = "errore";
+        msg.textContent = "Errore: " + err.errore;
+      }
+    });
+
+    // ----- Ricerca -----
+
+    async function cerca() {
+      const q = campoRicerca.value.trim();
+      const risposta = await chiamaApi("/api/pazienti?q=" + encodeURIComponent(q));
+      const pazienti = await risposta.json();
+
+      titoloRisultati.textContent = q ? "Risultati per “" + q + "”" : "Ultimi pazienti";
+      lista.innerHTML = "";
+      nessunRisultato.classList.toggle("nascosto", pazienti.length > 0);
+
+      for (const p of pazienti) {
+        const li = document.createElement("li");
+        if (p.id === idSchedaAperta) li.classList.add("attivo");
+        li.dataset.pazId = p.id;
+        // textContent (mai innerHTML con dati utente): evita che testo
+        // inserito nei campi venga interpretato come HTML.
+        const principale = document.createElement("strong");
+        principale.textContent = p.cognome + " " + p.nome + (p.sesso ? ` (${p.sesso})` : "");
+        const dettagli = document.createElement("span");
+        dettagli.className = "dettagli";
+        const natoLabel = p.sesso === "M" ? "nato il " : (p.sesso === "F" ? "nata il " : "nato/a il ");
+        dettagli.textContent = natoLabel + p.data_nascita
+          + (p.codice_fiscale ? " · CF " + p.codice_fiscale : "")
+          + (p.consenso === "si" ? " · Consenso ✓" : "");
+        li.append(principale, dettagli);
+        // Clic sul risultato = apri la scheda di quel paziente.
+        li.addEventListener("click", () => apriScheda(p.id));
+        lista.appendChild(li);
+      }
+    }
+
+    // Estrae M/F dal Codice Fiscale italiano (posizioni 10-11, con gestione omocodia)
+    const _MAPPA_OMOCODIA = { L: "0", M: "1", N: "2", P: "3", Q: "4", R: "5", S: "6", T: "7", U: "8", V: "9" };
+    function estraiSessoDaCF(cf) {
+      if (!cf) return "";
+      const pulito = cf.trim().toUpperCase();
+      if (pulito.length !== 16) return "";
+      const d1 = _MAPPA_OMOCODIA[pulito[9]] || pulito[9];
+      const d2 = _MAPPA_OMOCODIA[pulito[10]] || pulito[10];
+      const giorno = parseInt(d1 + d2, 10);
+      if (isNaN(giorno)) return "";
+      if (giorno >= 1 && giorno <= 31) return "M";
+      if (giorno >= 41 && giorno <= 71) return "F";
+      return "";
+    }
+
+    function collegaAutoSessoEConsenso(formEl) {
+      const inputCf = formEl.elements.codice_fiscale;
+      const selectSesso = formEl.elements.sesso;
+      const selectConsenso = formEl.elements.consenso;
+      const inputDataCons = formEl.elements.data_consenso;
+
+      if (inputCf && selectSesso) {
+        inputCf.addEventListener("input", () => {
+          const s = estraiSessoDaCF(inputCf.value);
+          if (s && !selectSesso.value) {
+            selectSesso.value = s;
+          }
+        });
+      }
+      if (selectConsenso && inputDataCons) {
+        const aggiornaDataCons = () => {
+          const attivo = selectConsenso.value === "si";
+          inputDataCons.disabled = !attivo;
+          if (!attivo) inputDataCons.value = "";
+        };
+        selectConsenso.addEventListener("change", aggiornaDataCons);
+        aggiornaDataCons();
+      }
+    }
+    collegaAutoSessoEConsenso(formNuovo);
+    collegaAutoSessoEConsenso(formScheda);
+
+    // ----- Scheda paziente (dettaglio + modifica) -----
+
+    async function apriScheda(id) {
+      // Chiede al server i dati aggiornati di quel paziente.
+      const risposta = await chiamaApi("/api/pazienti/" + id);
+      if (!risposta.ok) return;
+      const p = await risposta.json();
+
+      idSchedaAperta = p.id;
+      const etaPaz = calcolaEta(p.data_nascita);
+      document.getElementById("scheda-id").textContent = p.id;
+      document.getElementById("scheda-creato").textContent = p.creato_il;
+      document.getElementById("scheda-eta").textContent = etaPaz;
+      document.getElementById("barra-paziente-nome").textContent =
+        p.cognome + " " + p.nome + (p.sesso ? ` (${p.sesso})` : "");
+      document.getElementById("barra-paziente-meta").textContent =
+        `Età: ${etaPaz} anni · Nato/a il ${p.data_nascita}` + (p.codice_fiscale ? ` · CF ${p.codice_fiscale}` : "");
+
+      // Evidenzia paziente selezionato nella sidebar
+      document.querySelectorAll("#lista-risultati li").forEach(li => {
+        li.classList.toggle("attivo", li.dataset.pazId === p.id);
+      });
+
+      // Pre-compila i campi del form con i dati attuali.
+      formScheda.elements.nome.value = p.nome;
+      formScheda.elements.cognome.value = p.cognome;
+      formScheda.elements.data_nascita.value = p.data_nascita;
+      formScheda.elements.sesso.value = p.sesso || "";
+      formScheda.elements.codice_fiscale.value = p.codice_fiscale || "";
+      formScheda.elements.luogo_nascita.value = p.luogo_nascita || "";
+      formScheda.elements.indirizzo.value = p.indirizzo || "";
+      formScheda.elements.telefono.value = p.telefono || "";
+      formScheda.elements.email.value = p.email || "";
+      formScheda.elements.consenso.value = p.consenso || "";
+      formScheda.elements.consenso.dispatchEvent(new Event("change"));
+      formScheda.elements.data_consenso.value = p.data_consenso || "";
+
+      messaggioScheda.classList.add("nascosto");
+      ripristinaBtnElimina();
+      visitaAperta = null;
+
+      // Elenco visite del paziente + data di oggi come default per la nuova.
+      caricaVisite(p.id);
+      document.getElementById("form-nuova-visita").elements.data_visita.value =
+        new Date().toISOString().slice(0, 10);
+
+      await selezionaTabPaziente("anagrafica");
+    }
+
+    const btnElimina = document.getElementById("btn-elimina");
+
+    function ripristinaBtnElimina() {
+      btnElimina.textContent = "Elimina";
+      btnElimina.classList.remove("conferma");
+    }
+
+    function chiudiSchedaPaziente() {
+      pannelloScheda.classList.add("nascosto");
+      document.getElementById("pannello-clinica").classList.add("nascosto");
+      document.getElementById("pannello-neurofisiologia").classList.add("nascosto");
+      document.getElementById("pannello-visita").classList.add("nascosto");
+      pannelloAndamentoPaziente.classList.add("nascosto");
+      idSchedaAperta = null;
+      visitaAperta = null;
+      document.querySelectorAll("#lista-risultati li").forEach(li => li.classList.remove("attivo"));
+      ripristinaBtnElimina();
+      aggiornaStatoVuoto();
+    }
+
+    document.getElementById("btn-chiudi-scheda").addEventListener("click", chiudiSchedaPaziente);
+    document.getElementById("btn-chiudi-scheda-top").addEventListener("click", chiudiSchedaPaziente);
+
+    btnAndamentoClinico.addEventListener("click", () => selezionaTabPaziente("andamento"));
+
+    document.getElementById("btn-chiudi-andamento").addEventListener("click", () => {
+      selezionaTabPaziente("anagrafica");
+    });
+
+    async function apriAndamento() {
+      if (!idSchedaAperta) return;
+      
+      const risposta = await chiamaApi(`/api/clinica/${idSchedaAperta}/andamento`);
+      if (!risposta.ok) return;
+      
+      const dati = await risposta.json();
+      
+      // Nascondi gli altri pannelli aperti
+      document.getElementById("pannello-clinica").classList.add("nascosto");
+      document.getElementById("pannello-neurofisiologia").classList.add("nascosto");
+      document.getElementById("pannello-visita").classList.add("nascosto");
+      
+      // Popola la tabella dei dati storici
+      const corpoTabella = document.querySelector("#tabella-storico-punteggi tbody");
+      corpoTabella.innerHTML = "";
+      
+      const nessunDato = document.getElementById("nessun-dato-andamento");
+      
+      // Filtra le visite che hanno almeno un punteggio compilato o parametro vitale
+      const visiteConScale = dati.filter(v => 
+        v.alsfrs_r !== null || v.mmt !== null || v.pumns !== null || 
+        v.plsfrs !== null || v.sara !== null || v.sprs !== null || 
+        v.peso !== null || v.fvc !== null
+      );
+      
+      nessunDato.classList.toggle("nascosto", visiteConScale.length > 0);
+      
+      visiteConScale.forEach(v => {
+        const tr = document.createElement("tr");
+        
+        const tdData = document.createElement("td");
+        tdData.textContent = v.data;
+        
+        const tdTipo = document.createElement("td");
+        tdTipo.textContent = v.tipo === "prima_visita" ? "Prima Visita" : "Controllo";
+        
+        const tdAls = document.createElement("td");
+        tdAls.textContent = v.alsfrs_r !== null ? `${v.alsfrs_r}` : "--";
+        tdAls.style.textAlign = "center";
+        
+        const tdMmt = document.createElement("td");
+        tdMmt.textContent = v.mmt !== null ? `${v.mmt}` : "--";
+        tdMmt.style.textAlign = "center";
+        
+        const tdPum = document.createElement("td");
+        tdPum.textContent = v.pumns !== null ? `${v.pumns}` : "--";
+        tdPum.style.textAlign = "center";
+
+        const tdPls = document.createElement("td");
+        tdPls.textContent = v.plsfrs !== null ? `${v.plsfrs}` : "--";
+        tdPls.style.textAlign = "center";
+
+        const tdSara = document.createElement("td");
+        tdSara.textContent = v.sara !== null ? (Number.isInteger(v.sara) ? v.sara : v.sara.toFixed(1)) : "--";
+        tdSara.style.textAlign = "center";
+
+        const tdSprs = document.createElement("td");
+        tdSprs.textContent = v.sprs !== null ? `${v.sprs}` : "--";
+        tdSprs.style.textAlign = "center";
+
+        const tdPeso = document.createElement("td");
+        tdPeso.textContent = v.peso !== null ? `${v.peso} kg` : "--";
+        tdPeso.style.textAlign = "center";
+
+        const tdBmi = document.createElement("td");
+        tdBmi.textContent = v.bmi !== null && v.bmi !== undefined ? `${v.bmi}` : "--";
+        tdBmi.style.textAlign = "center";
+
+        const tdFvc = document.createElement("td");
+        tdFvc.textContent = v.fvc !== null ? `${v.fvc}%` + (v.fvc_data ? ` (${v.fvc_data})` : '') : "--";
+        tdFvc.style.textAlign = "center";
+        
+        tr.appendChild(tdData);
+        tr.appendChild(tdTipo);
+        tr.appendChild(tdAls);
+        tr.appendChild(tdMmt);
+        tr.appendChild(tdPum);
+        tr.appendChild(tdPls);
+        tr.appendChild(tdSara);
+        tr.appendChild(tdSprs);
+        tr.appendChild(tdPeso);
+        tr.appendChild(tdBmi);
+        tr.appendChild(tdFvc);
+        corpoTabella.appendChild(tr);
+      });
+      
+      // Disegna il grafico con Chart.js
+      disegnaGraficoAndamento(visiteConScale);
+      
+      pannelloAndamentoPaziente.classList.remove("nascosto");
+      pannelloAndamentoPaziente.scrollIntoView({ behavior: "smooth" });
+    }
+
+    function disegnaGraficoAndamento(dati) {
+      if (graficoAndamentoIstanza) {
+        graficoAndamentoIstanza.destroy();
+      }
+      
+      const ctx = document.getElementById("grafico-andamento").getContext("2d");
+      
+      const labels = dati.map(v => v.data);
+      const alsfrsData = dati.map(v => v.alsfrs_r);
+      const mmtData = dati.map(v => v.mmt);
+      const pumnsData = dati.map(v => v.pumns);
+      const plsfrsData = dati.map(v => v.plsfrs);
+      const saraData = dati.map(v => v.sara);
+      const sprsData = dati.map(v => v.sprs);
+      const pesoData = dati.map(v => v.peso);
+      const fvcData = dati.map(v => v.fvc);
+      
+      graficoAndamentoIstanza = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'ALSFRS-R (0-48)',
+              data: alsfrsData,
+              borderColor: '#1e88e5',
+              backgroundColor: 'rgba(30, 136, 229, 0.05)',
+              borderWidth: 2.5,
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y'
+            },
+            {
+              label: 'MMT (0-60)',
+              data: mmtData,
+              borderColor: '#43a047',
+              backgroundColor: 'rgba(67, 160, 71, 0.05)',
+              borderWidth: 2.5,
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y'
+            },
+            {
+              label: 'PUMNS (0-32)',
+              data: pumnsData,
+              borderColor: '#e53935',
+              backgroundColor: 'rgba(229, 57, 53, 0.05)',
+              borderWidth: 2.5,
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y'
+            },
+            {
+              label: 'PLSFRS (0-68)',
+              data: plsfrsData,
+              borderColor: '#8e24aa',
+              backgroundColor: 'rgba(142, 36, 170, 0.05)',
+              borderWidth: 2.5,
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y'
+            },
+            {
+              label: 'SARA (0-40)',
+              data: saraData,
+              borderColor: '#f57c00',
+              backgroundColor: 'rgba(245, 124, 0, 0.05)',
+              borderWidth: 2.5,
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y'
+            },
+            {
+              label: 'SPRS (0-52)',
+              data: sprsData,
+              borderColor: '#00acc1',
+              backgroundColor: 'rgba(0, 172, 193, 0.05)',
+              borderWidth: 2.5,
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Peso (kg)',
+              data: pesoData,
+              borderColor: '#78909c',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              borderDash: [5, 5],
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y1'
+            },
+            {
+              label: 'FVC (%)',
+              data: fvcData,
+              borderColor: '#0d47a1',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              borderDash: [2, 2],
+              tension: 0.15,
+              spanGaps: true,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                boxWidth: 12,
+                font: {
+                  family: 'system-ui, -apple-system, sans-serif',
+                  size: 11
+                }
+              }
+            },
+            tooltip: {
+              mode: 'index',
+              intersect: false
+            }
+          },
+          scales: {
+            x: {
+              grid: {
+                display: false
+              },
+              ticks: {
+                font: {
+                  size: 11
+                }
+              }
+            },
+            y: {
+              type: 'linear',
+              display: true,
+              position: 'left',
+              min: 0,
+              max: 70,
+              title: {
+                display: true,
+                text: 'Punteggio Scale (0-68)',
+                font: { size: 11, weight: 'bold' }
+              },
+              ticks: {
+                stepSize: 10,
+                font: {
+                  size: 11
+                }
+              },
+              grid: {
+                color: '#e2e8f0'
+              }
+            },
+            y1: {
+              type: 'linear',
+              display: true,
+              position: 'right',
+              title: {
+                display: true,
+                text: 'Peso (kg) / FVC (%)',
+                font: { size: 11, weight: 'bold' }
+              },
+              grid: {
+                drawOnChartArea: false
+              },
+              ticks: {
+                font: {
+                  size: 11
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Eliminazione in due passaggi, senza finestre di dialogo: il primo
+    // clic trasforma il pulsante in una richiesta di conferma, il
+    // secondo esegue davvero. Un clic partito per sbaglio non basta.
+    btnElimina.addEventListener("click", async () => {
+      if (!idSchedaAperta) return;
+
+      if (!btnElimina.classList.contains("conferma")) {
+        btnElimina.textContent = "Confermi l'eliminazione?";
+        btnElimina.classList.add("conferma");
+        return;
+      }
+
+      const risposta = await chiamaApi("/api/pazienti/" + idSchedaAperta, {
+        method: "DELETE",
+      });
+
+      ripristinaBtnElimina();
+      if (risposta.ok) {
+        chiudiSchedaPaziente();
+        cerca(); // il paziente sparisce dalla lista
+      } else {
+        const corpo = await risposta.json();
+        messaggioScheda.classList.remove("nascosto");
+        messaggioScheda.className = "errore";
+        messaggioScheda.textContent = "Errore: " + (corpo.errore || "eliminazione non riuscita");
+      }
+    });
+
+    formScheda.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      if (!idSchedaAperta) return;
+
+      const dati = Object.fromEntries(new FormData(formScheda));
+      const risposta = await chiamaApi("/api/pazienti/" + idSchedaAperta, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dati),
+      });
+      const corpo = await risposta.json();
+
+      messaggioScheda.classList.remove("nascosto");
+      if (risposta.ok) {
+        messaggioScheda.className = "ok";
+        messaggioScheda.textContent = "Modifiche salvate.";
+        cerca(); // la lista riflette subito i nuovi dati
+      } else {
+        messaggioScheda.className = "errore";
+        messaggioScheda.textContent = "Errore: " + (corpo.errore || "salvataggio non riuscito");
+      }
+    });
+
+    // Cerca mentre si digita, con una piccola pausa (debounce) per non
+    // bombardare il server a ogni singolo tasto premuto.
+    let timerRicerca = null;
+    campoRicerca.addEventListener("input", () => {
+      clearTimeout(timerRicerca);
+      timerRicerca = setTimeout(cerca, 250);
+    });
+
+    // ----- Quadro clinico -----
+
+    const pannelloClinica = document.getElementById("pannello-clinica");
+    const formClinica = document.getElementById("form-clinica");
+    const messaggioClinica = document.getElementById("messaggio-clinica");
+    const contenitoreGeni = document.getElementById("contenitore-geni");
+
+    function aggiungiRigaGene(geneDati = null) {
+      const riga = document.createElement("div");
+      riga.className = "riga-gene-dati";
+      riga.style.display = "flex";
+      riga.style.flexWrap = "wrap";
+      riga.style.gap = "0.5rem";
+      riga.style.alignItems = "center";
+      riga.style.padding = "0.5rem";
+      riga.style.background = "#f7f9fc";
+      riga.style.border = "1px solid #e2e8f0";
+      riga.style.borderRadius = "6px";
+
+      // 1. Nome Gene
+      const inputNome = document.createElement("input");
+      inputNome.type = "text";
+      inputNome.setAttribute("list", "lista-geni-suggeriti");
+      inputNome.className = "input-gene-nome";
+      inputNome.placeholder = "Gene (es. C9orf72)...";
+      inputNome.style.flex = "1";
+      inputNome.style.minWidth = "140px";
+      inputNome.style.margin = "0";
+      inputNome.value = (geneDati && geneDati.nome) || "";
+
+      // 2. Stato
+      const selectStato = document.createElement("select");
+      selectStato.className = "select-gene-stato";
+      selectStato.style.width = "auto";
+      selectStato.style.margin = "0";
+      selectStato.innerHTML = `
+        <option value="non_eseguito">Non eseguito</option>
+        <option value="in_corso">In corso</option>
+        <option value="refertato">Refertato</option>
+      `;
+      selectStato.value = (geneDati && geneDati.stato) || "non_eseguito";
+
+      // 3. Esito (visibile solo se Refertato)
+      const selectEsito = document.createElement("select");
+      selectEsito.className = "select-gene-esito";
+      selectEsito.style.width = "auto";
+      selectEsito.style.margin = "0";
+      selectEsito.innerHTML = `
+        <option value="negativo">Negativo</option>
+        <option value="mutato">Mutato</option>
+        <option value="vus">VUS</option>
+      `;
+      selectEsito.value = (geneDati && geneDati.esito) || "negativo";
+
+      // 4. Mutazione (visibile solo se Mutato o VUS)
+      const inputMutazione = document.createElement("input");
+      inputMutazione.type = "text";
+      inputMutazione.className = "input-gene-mutazione";
+      inputMutazione.placeholder = "Tipo di mutazione...";
+      inputMutazione.style.flex = "2";
+      inputMutazione.style.minWidth = "200px";
+      inputMutazione.style.margin = "0";
+      inputMutazione.value = (geneDati && geneDati.mutazione) || "";
+
+      // 5. Bottone Rimuovi
+      const btnRimuovi = document.createElement("button");
+      btnRimuovi.type = "button";
+      btnRimuovi.textContent = "✕";
+      btnRimuovi.style.background = "#9c2b23";
+      btnRimuovi.style.padding = "0.4rem 0.6rem";
+      btnRimuovi.style.margin = "0";
+      btnRimuovi.addEventListener("click", () => {
+        riga.remove();
+      });
+
+      // Gestione della visibilità condizionale
+      function aggiornaVisibilita() {
+        const refertato = selectStato.value === "refertato";
+        const positivo = selectEsito.value === "mutato" || selectEsito.value === "vus";
+        
+        selectEsito.style.display = refertato ? "inline-block" : "none";
+        inputMutazione.style.display = (refertato && positivo) ? "inline-block" : "none";
+      }
+
+      selectStato.addEventListener("change", aggiornaVisibilita);
+      selectEsito.addEventListener("change", aggiornaVisibilita);
+
+      riga.appendChild(inputNome);
+      riga.appendChild(selectStato);
+      riga.appendChild(selectEsito);
+      riga.appendChild(inputMutazione);
+      riga.appendChild(btnRimuovi);
+      
+      contenitoreGeni.appendChild(riga);
+      aggiornaVisibilita();
+    }
+
+    document.getElementById("btn-aggiungi-gene").addEventListener("click", () => {
+      aggiungiRigaGene();
+    });
+
+    function renderGeni(geniArray) {
+      contenitoreGeni.innerHTML = "";
+      if (geniArray && geniArray.length > 0) {
+        geniArray.forEach(g => aggiungiRigaGene(g));
+      } else {
+        // Se non ci sono geni, pre-popoliamo con i 4 geni standard
+        const geniStandard = [
+          {nome: "C9orf72", stato: "non_eseguito", esito: "", mutazione: ""},
+          {nome: "SOD1", stato: "non_eseguito", esito: "", mutazione: ""},
+          {nome: "TARDBP", stato: "non_eseguito", esito: "", mutazione: ""},
+          {nome: "FUS", stato: "non_eseguito", esito: "", mutazione: ""}
+        ];
+        geniStandard.forEach(g => aggiungiRigaGene(g));
+      }
+    }
+
+    function raccogliGeni() {
+      const geni = [];
+      const righe = contenitoreGeni.querySelectorAll(".riga-gene-dati");
+      righe.forEach(r => {
+        const nome = r.querySelector(".input-gene-nome").value.trim();
+        if (!nome) return; // Salta righe senza nome gene
+        
+        const stato = r.querySelector(".select-gene-stato").value;
+        const esito = r.querySelector(".select-gene-esito").value;
+        const mutazione = r.querySelector(".input-gene-mutazione").value.trim();
+        
+        geni.push({
+          nome: nome,
+          stato: stato,
+          esito: stato === "refertato" ? esito : "",
+          mutazione: (stato === "refertato" && (esito === "mutato" || esito === "vus")) ? mutazione : ""
+        });
+      });
+      return geni;
+    }
+
+    function aggiornaBmiLive() {
+      const f = formClinica.elements;
+      const h = parseFloat(f.altezza_cm.value);
+      const p = parseFloat(f.peso_buona_salute.value);
+      const span = document.getElementById("valore-bmi-abituale");
+      if (h > 0 && p > 0) {
+        const hm = h / 100;
+        span.textContent = (p / (hm * hm)).toFixed(1);
+      } else {
+        span.textContent = "--";
+      }
+    }
+
+    function aggiornaCampiCondizionaliClinica() {
+      const f = formClinica.elements;
+      const isDeceduto = f.stato_paziente_stato.value === "deceduto";
+      document.getElementById("label-data-decesso").classList.toggle("nascosto", !isDeceduto);
+      const rilAttivo = f.terapia_riluzolo.value !== "no";
+      document.getElementById("label-data-riluzolo").classList.toggle("nascosto", !rilAttivo);
+      const fumoAttivo = f.sv_fumo.value === "ex" || f.sv_fumo.value === "attuale";
+      document.getElementById("label-pack-years").classList.toggle("nascosto", !fumoAttivo);
+    }
+
+    formClinica.elements.altezza_cm.addEventListener("input", aggiornaBmiLive);
+    formClinica.elements.peso_buona_salute.addEventListener("input", aggiornaBmiLive);
+    formClinica.elements.stato_paziente_stato.addEventListener("change", aggiornaCampiCondizionaliClinica);
+    formClinica.elements.terapia_riluzolo.addEventListener("change", aggiornaCampiCondizionaliClinica);
+    formClinica.elements.sv_fumo.addEventListener("change", aggiornaCampiCondizionaliClinica);
+
+    function impostaCheckboxes(contenitoreId, valoriArray) {
+      const setVal = new Set(valoriArray || []);
+      document.querySelectorAll(`#${contenitoreId} input[type="checkbox"]`).forEach(cb => {
+        cb.checked = setVal.has(cb.value);
+      });
+    }
+
+    function leggiCheckboxes(contenitoreId) {
+      const res = [];
+      document.querySelectorAll(`#${contenitoreId} input[type="checkbox"]:checked`).forEach(cb => {
+        res.push(cb.value);
+      });
+      return res;
+    }
+
+    async function caricaQuadroClinicoPaziente() {
+      if (!idSchedaAperta) return;
+      const risposta = await chiamaApi("/api/clinica/" + idSchedaAperta + "/scheda");
+      const corpo = await risposta.json();
+      const d = corpo.dati;
+
+      // Dal JSON annidato del server ai campi piatti del form.
+      const f = formClinica.elements;
+      f.diagnosi.value = d.diagnosi || "";
+      f.criterio_diagnostico.value = d.criterio_diagnostico || "";
+      f.data_esordio.value = d.data_esordio || "";
+      f.sede_esordio.value = d.sede_esordio || "";
+      f.lato_esordio.value = d.lato_esordio || "";
+      impostaCheckboxes("gruppo-segni-iniziali", d.segni_iniziali || []);
+      f.data_diagnosi.value = d.data_diagnosi || "";
+      f.data_niv.value = d.data_niv || "";
+      f.data_peg.value = d.data_peg || "";
+      f.data_tracheostomia.value = d.data_tracheostomia || "";
+      f.altezza_cm.value = d.altezza_cm !== undefined && d.altezza_cm !== null ? d.altezza_cm : "";
+      f.peso_buona_salute.value = d.peso_buona_salute !== undefined && d.peso_buona_salute !== null ? d.peso_buona_salute : "";
+      f.anni_istruzione.value = d.anni_istruzione !== undefined && d.anni_istruzione !== null ? d.anni_istruzione : "";
+
+      const ter = d.terapie_specifiche || {};
+      f.terapia_riluzolo.value = ter.riluzolo || "no";
+      f.terapia_data_riluzolo.value = ter.data_riluzolo || "";
+      f.terapia_altre.value = ter.altre || "";
+
+      const stp = d.stato_paziente || {};
+      f.stato_paziente_stato.value = stp.stato || "in_follow_up";
+      f.stato_paziente_data_decesso.value = stp.data_decesso || "";
+      f.stato_paziente_note.value = stp.note || "";
+
+      const fam = d.familiarita || {};
+      f.fam_sla.checked = !!fam.sla;
+      f.fam_demenza.checked = !!fam.demenza;
+      f.fam_parkinson.checked = !!fam.parkinson;
+      f.fam_note.value = fam.note || "";
+
+      const bio = d.biobanca || {};
+      f.bio_dna.checked = !!bio.dna;
+      f.bio_csf.checked = !!bio.csf;
+      f.bio_siero_plasma.checked = !!bio.siero_plasma;
+      f.bio_biopsia.checked = !!bio.biopsia;
+      f.bio_note.value = bio.note || "";
+
+      const sv = d.stile_vita || {};
+      f.sv_professione.value = sv.professione || "";
+      impostaCheckboxes("gruppo-esposizioni", sv.esposizioni || []);
+      f.sv_fumo.value = sv.fumo || "non_noto";
+      f.sv_pack_years.value = sv.pack_years !== undefined && sv.pack_years !== null ? sv.pack_years : "";
+      f.sv_alcol.value = sv.alcol || "non_noto";
+      f.sv_sport_intenso.value = sv.sport_intenso || "no";
+      f.sv_sport_note.value = sv.sport_note || "";
+      f.sv_traumi_maggiori.value = sv.traumi_maggiori || "no";
+      f.sv_traumi_note.value = sv.traumi_note || "";
+
+      document.getElementById("genetica-stato-generale").value = (d.genetica && d.genetica.stato_generale) || "non_eseguita";
+      renderGeni((d.genetica && d.genetica.geni) || []);
+      f.pac_discussa.value = (d.pac && d.pac.discussa) || "no";
+      f.pac_peg.value = (d.pac && d.pac.peg) || "non_discusso";
+      f.pac_tracheostomia.value = (d.pac && d.pac.tracheostomia) || "non_discusso";
+      f.pac_fiduciario.value = (d.pac && d.pac.fiduciario) || "";
+      f.pac_note.value = (d.pac && d.pac.note) || "";
+      f.esami_rm_encefalo_midollo.value = (d.esami && d.esami.rm_encefalo_midollo) || "";
+      f.esami_pem_pess.value = (d.esami && d.esami.pem_pess) || "";
+      f.esami_emg_eng.value = (d.esami && d.esami.emg_eng) || "";
+      f.esami_biopsia.value = (d.esami && d.esami.biopsia) || "";
+
+      aggiornaBmiLive();
+      aggiornaCampiCondizionaliClinica();
+
+      document.getElementById("clinica-aggiornata").textContent =
+        corpo.aggiornata_il || "mai";
+      messaggioClinica.classList.add("nascosto");
+    }
+
+    document.getElementById("btn-quadro-clinico").addEventListener("click", () => {
+      selezionaTabPaziente("clinica");
+    });
+
+    document.getElementById("btn-chiudi-clinica").addEventListener("click", () => {
+      selezionaTabPaziente("anagrafica");
+    });
+
+    formClinica.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      if (!idSchedaAperta) return;
+
+      // Dai campi piatti del form al JSON annidato del server.
+      const f = formClinica.elements;
+      const dati = {
+        diagnosi: f.diagnosi.value.trim(),
+        criterio_diagnostico: f.criterio_diagnostico.value,
+        data_esordio: f.data_esordio.value,
+        sede_esordio: f.sede_esordio.value,
+        lato_esordio: f.lato_esordio.value,
+        segni_iniziali: leggiCheckboxes("gruppo-segni-iniziali"),
+        data_diagnosi: f.data_diagnosi.value,
+        data_niv: f.data_niv.value,
+        data_peg: f.data_peg.value,
+        data_tracheostomia: f.data_tracheostomia.value,
+        altezza_cm: f.altezza_cm.value ? parseFloat(f.altezza_cm.value) : "",
+        peso_buona_salute: f.peso_buona_salute.value ? parseFloat(f.peso_buona_salute.value) : "",
+        anni_istruzione: f.anni_istruzione.value !== "" ? parseInt(f.anni_istruzione.value, 10) : "",
+        terapie_specifiche: {
+          riluzolo: f.terapia_riluzolo.value,
+          data_riluzolo: f.terapia_riluzolo.value !== "no" ? f.terapia_data_riluzolo.value : "",
+          altre: f.terapia_altre.value.trim(),
+        },
+        stato_paziente: {
+          stato: f.stato_paziente_stato.value,
+          data_decesso: f.stato_paziente_stato.value === "deceduto" ? f.stato_paziente_data_decesso.value : "",
+          note: f.stato_paziente_note.value.trim(),
+        },
+        familiarita: {
+          sla: f.fam_sla.checked,
+          demenza: f.fam_demenza.checked,
+          parkinson: f.fam_parkinson.checked,
+          note: f.fam_note.value.trim(),
+        },
+        biobanca: {
+          dna: f.bio_dna.checked,
+          csf: f.bio_csf.checked,
+          siero_plasma: f.bio_siero_plasma.checked,
+          biopsia: f.bio_biopsia.checked,
+          note: f.bio_note.value.trim(),
+        },
+        stile_vita: {
+          professione: f.sv_professione.value.trim(),
+          esposizioni: leggiCheckboxes("gruppo-esposizioni"),
+          fumo: f.sv_fumo.value,
+          pack_years: (f.sv_fumo.value === "ex" || f.sv_fumo.value === "attuale") && f.sv_pack_years.value !== "" ? parseFloat(f.sv_pack_years.value) : "",
+          alcol: f.sv_alcol.value,
+          sport_intenso: f.sv_sport_intenso.value,
+          sport_note: f.sv_sport_note.value.trim(),
+          traumi_maggiori: f.sv_traumi_maggiori.value,
+          traumi_note: f.sv_traumi_note.value.trim(),
+        },
+        genetica: {
+          stato_generale: document.getElementById("genetica-stato-generale").value,
+          geni: raccogliGeni(),
+        },
+        pac: {
+          discussa: f.pac_discussa.value,
+          peg: f.pac_peg.value,
+          tracheostomia: f.pac_tracheostomia.value,
+          fiduciario: f.pac_fiduciario.value.trim(),
+          note: f.pac_note.value.trim(),
+        },
+        esami: {
+          rm_encefalo_midollo: f.esami_rm_encefalo_midollo.value.trim(),
+          pem_pess: f.esami_pem_pess.value.trim(),
+          emg_eng: f.esami_emg_eng.value.trim(),
+          biopsia: f.esami_biopsia.value.trim(),
+        },
+      };
+
+      const risposta = await chiamaApi("/api/clinica/" + idSchedaAperta + "/scheda", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dati),
+      });
+      const corpo = await risposta.json();
+
+      messaggioClinica.classList.remove("nascosto");
+      if (risposta.ok) {
+        messaggioClinica.className = "ok";
+        messaggioClinica.textContent = "Quadro clinico salvato.";
+        document.getElementById("clinica-aggiornata").textContent = corpo.aggiornata_il;
+      } else {
+        messaggioClinica.className = "errore";
+        messaggioClinica.textContent = "Errore: " + (corpo.errore || "salvataggio non riuscito");
+      }
+    });
+
+    // ----- Modulo Neurofisiologia (ENG Sensitiva, ENG Motoria, EMG ad ago, PEM, PESS) -----
+
+    const pannelloNeuro = document.getElementById("pannello-neurofisiologia");
+    const editorNeuro = document.getElementById("editor-neuro");
+    const formNeuro = document.getElementById("form-neuro");
+    const messaggioNeuro = document.getElementById("messaggio-neuro");
+    const btnEliminaNeuro = document.getElementById("btn-elimina-neuro");
+
+    let esamiNeuroCache = [];
+    let esameNeuroApertoId = null;
+
+    const SCHEMA_NEURO = {
+      eng_sensitiva: [
+        { key: "nervo", placeholder: "es. Mediano", datalist: "dl-nervi-sensitivi" },
+        { key: "lato", tipo: "lato" },
+        { key: "latenza", placeholder: "ms" },
+        { key: "ampiezza", placeholder: "µV" },
+        { key: "vc", placeholder: "m/s" },
+      ],
+      eng_motoria: [
+        { key: "nervo", placeholder: "es. Mediano", datalist: "dl-nervi-motori" },
+        { key: "lato", tipo: "lato" },
+        { key: "dl", placeholder: "ms" },
+        { key: "cmap", placeholder: "mV" },
+        { key: "vc", placeholder: "m/s" },
+        { key: "f_minima", placeholder: "ms" },
+      ],
+      emg_ago: [
+        { key: "muscolo", placeholder: "es. FDI", datalist: "dl-muscoli-emg" },
+        { key: "lato", tipo: "lato" },
+        { key: "fa_psw", placeholder: "es. 0 / ++" },
+        { key: "fasc", placeholder: "es. 0 / +" },
+        { key: "muap", placeholder: "es. N / neurogeno" },
+        { key: "reclut", placeholder: "es. ridotto" },
+      ],
+      pem: [
+        { key: "arto", placeholder: "es. Arto sup DX", datalist: "dl-arti-pem" },
+        { key: "cort_lat", placeholder: "ms" },
+        { key: "cort_amp", placeholder: "mV" },
+        { key: "spin_lat", placeholder: "ms" },
+        { key: "spin_amp", placeholder: "mV" },
+        { key: "cmct", placeholder: "ms" },
+      ],
+      pess: [
+        { key: "arto", placeholder: "es. Arto superiore", datalist: "dl-arti-pess" },
+        { key: "lato", tipo: "lato" },
+        { key: "latenze", placeholder: "es. N20 19.5" },
+        { key: "ampiezza", placeholder: "µV" },
+        { key: "tcc", placeholder: "ms" },
+      ],
+    };
+
+    const PROTOCOLLI_BASE_NEURO = {
+      eng_sensitiva: [
+        { nervo: "Mediano", lato: "DX" }, { nervo: "Mediano", lato: "SX" },
+        { nervo: "Ulnare", lato: "DX" }, { nervo: "Ulnare", lato: "SX" },
+        { nervo: "Surale", lato: "DX" }, { nervo: "Surale", lato: "SX" },
+      ],
+      eng_motoria: [
+        { nervo: "Mediano", lato: "DX" }, { nervo: "Mediano", lato: "SX" },
+        { nervo: "Ulnare", lato: "DX" }, { nervo: "Ulnare", lato: "SX" },
+        { nervo: "Peroneo comune (SPE)", lato: "DX" }, { nervo: "Peroneo comune (SPE)", lato: "SX" },
+        { nervo: "Tibiale posteriore (SPI)", lato: "DX" }, { nervo: "Tibiale posteriore (SPI)", lato: "SX" },
+      ],
+      emg_ago: [
+        { muscolo: "Primo interosseo dorsale (FDI)", lato: "DX" },
+        { muscolo: "Bicipite brachiale", lato: "DX" },
+        { muscolo: "Tibiale anteriore", lato: "DX" },
+        { muscolo: "Gastrocnemio mediale", lato: "DX" },
+        { muscolo: "Lingua (Genioglosso)", lato: "DX" },
+      ],
+      pem: [
+        { arto: "Arto sup DX (APB/FDI)" },
+        { arto: "Arto sup SX (APB/FDI)" },
+        { arto: "Arto inf DX (TA)" },
+        { arto: "Arto inf SX (TA)" },
+      ],
+      pess: [
+        { arto: "Arto superiore (Mediano)", lato: "DX" },
+        { arto: "Arto superiore (Mediano)", lato: "SX" },
+        { arto: "Arto inferiore (Tibiale)", lato: "DX" },
+        { arto: "Arto inferiore (Tibiale)", lato: "SX" },
+      ],
+    };
+
+    function aggiornaContatoriNeuro() {
+      for (const tabKey of Object.keys(SCHEMA_NEURO)) {
+        const tbody = document.getElementById("tbody-" + tabKey);
+        const cnt = document.getElementById("cnt-" + tabKey);
+        if (tbody && cnt) cnt.textContent = tbody.querySelectorAll("tr").length;
+      }
+    }
+
+    function aggiungiRigaNeuro(tabKey, rigaDati = {}) {
+      const tbody = document.getElementById("tbody-" + tabKey);
+      const colonne = SCHEMA_NEURO[tabKey];
+      if (!tbody || !colonne) return;
+
+      const tr = document.createElement("tr");
+      for (const col of colonne) {
+        const td = document.createElement("td");
+        if (col.tipo === "lato") {
+          const sel = document.createElement("select");
+          sel.dataset.key = col.key;
+          sel.innerHTML = `<option value="">-</option><option value="DX">DX</option><option value="SX">SX</option><option value="Bil.">Bil.</option>`;
+          sel.value = rigaDati[col.key] || "";
+          td.appendChild(sel);
+        } else {
+          const inp = document.createElement("input");
+          inp.type = "text";
+          inp.dataset.key = col.key;
+          inp.placeholder = col.placeholder || "";
+          if (col.datalist) inp.setAttribute("list", col.datalist);
+          inp.value = rigaDati[col.key] || "";
+          td.appendChild(inp);
+        }
+        tr.appendChild(td);
+      }
+
+      const tdDel = document.createElement("td");
+      tdDel.style.textAlign = "center";
+      const btnDel = document.createElement("button");
+      btnDel.type = "button";
+      btnDel.className = "btn-rimuovi-riga-neuro";
+      btnDel.textContent = "✕";
+      btnDel.title = "Rimuovi riga";
+      btnDel.addEventListener("click", () => {
+        tr.remove();
+        aggiornaContatoriNeuro();
+      });
+      tdDel.appendChild(btnDel);
+      tr.appendChild(tdDel);
+
+      tbody.appendChild(tr);
+      aggiornaContatoriNeuro();
+    }
+
+    function precompilaNeuro(tabKey) {
+      const base = PROTOCOLLI_BASE_NEURO[tabKey] || [];
+      base.forEach(r => aggiungiRigaNeuro(tabKey, r));
+    }
+
+    function raccogliDatiNeuro() {
+      const out = {};
+      for (const tabKey of Object.keys(SCHEMA_NEURO)) {
+        const righe = [];
+        const tbody = document.getElementById("tbody-" + tabKey);
+        if (tbody) {
+          tbody.querySelectorAll("tr").forEach(tr => {
+            const obj = {};
+            let haQualcosa = false;
+            tr.querySelectorAll("input, select").forEach(el => {
+              const v = el.value.trim();
+              obj[el.dataset.key] = v;
+              if (v) haQualcosa = true;
+            });
+            if (haQualcosa) righe.push(obj);
+          });
+        }
+        out[tabKey] = righe;
+      }
+      return out;
+    }
+
+    // Cambio tab neurofisiologia
+    document.querySelectorAll(".neuro-tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.neuroTab;
+        document.querySelectorAll(".neuro-tab-btn").forEach(b => b.classList.toggle("attivo", b === btn));
+        document.querySelectorAll(".neuro-tab-panel").forEach(p => {
+          p.classList.toggle("nascosto", p.id !== "neuro-panel-" + target);
+        });
+      });
+    });
+
+    function ripristinaBtnEliminaNeuro() {
+      btnEliminaNeuro.textContent = "Elimina esame";
+      btnEliminaNeuro.classList.remove("conferma");
+    }
+
+    async function caricaListaNeuro(pazienteId) {
+      const risposta = await chiamaApi(`/api/clinica/${pazienteId}/neurofisiologia`);
+      if (!risposta.ok) return;
+      esamiNeuroCache = await risposta.json();
+      const ul = document.getElementById("lista-esami-neuro");
+      ul.innerHTML = "";
+      document.getElementById("nessun-esame-neuro").classList.toggle("nascosto", esamiNeuroCache.length > 0);
+
+      for (const es of esamiNeuroCache) {
+        const li = document.createElement("li");
+        if (es.id === esameNeuroApertoId) li.classList.add("attivo");
+        const d = es.dati || {};
+        const riepilogo = [
+          d.eng_sensitiva && d.eng_sensitiva.length ? `ENG-S: ${d.eng_sensitiva.length}` : null,
+          d.eng_motoria && d.eng_motoria.length ? `ENG-M: ${d.eng_motoria.length}` : null,
+          d.emg_ago && d.emg_ago.length ? `EMG: ${d.emg_ago.length}` : null,
+          d.pem && d.pem.length ? `PEM: ${d.pem.length}` : null,
+          d.pess && d.pess.length ? `PESS: ${d.pess.length}` : null,
+        ].filter(Boolean).join(" · ") || "Nessuna riga compilata";
+
+        const titolo = document.createElement("strong");
+        titolo.textContent = "Esame del " + es.data_esame + (es.sede_esecuzione ? " — " + es.sede_esecuzione : "");
+        const det = document.createElement("span");
+        det.className = "dettagli";
+        det.style.display = "block";
+        det.style.fontSize = "0.82rem";
+        det.style.color = "#5c6873";
+        det.textContent = riepilogo;
+
+        li.append(titolo, det);
+        li.addEventListener("click", () => apriEditorNeuro(es));
+        ul.appendChild(li);
+      }
+    }
+
+    function apriEditorNeuro(esame) {
+      esameNeuroApertoId = esame.id;
+      formNeuro.elements.data_esame.value = esame.data_esame || new Date().toISOString().slice(0, 10);
+      formNeuro.elements.sede_esecuzione.value = esame.sede_esecuzione || "";
+      formNeuro.elements.note.value = esame.note || "";
+
+      const d = esame.dati || {};
+      for (const tabKey of Object.keys(SCHEMA_NEURO)) {
+        const tbody = document.getElementById("tbody-" + tabKey);
+        tbody.innerHTML = "";
+        (d[tabKey] || []).forEach(r => aggiungiRigaNeuro(tabKey, r));
+      }
+      aggiornaContatoriNeuro();
+      ripristinaBtnEliminaNeuro();
+      messaggioNeuro.classList.add("nascosto");
+      editorNeuro.classList.remove("nascosto");
+
+      // Evidenzia elemento selezionato nella lista
+      document.querySelectorAll("#lista-esami-neuro li").forEach((li, idx) => {
+        li.classList.toggle("attivo", esamiNeuroCache[idx] && esamiNeuroCache[idx].id === esame.id);
+      });
+    }
+
+    async function apriPannelloNeuroPaziente() {
+      if (!idSchedaAperta) return;
+      esameNeuroApertoId = null;
+      editorNeuro.classList.add("nascosto");
+      messaggioNeuro.classList.add("nascosto");
+      await caricaListaNeuro(idSchedaAperta);
+      if (esamiNeuroCache.length > 0) {
+        apriEditorNeuro(esamiNeuroCache[0]);
+      }
+    }
+
+    document.getElementById("btn-neurofisiologia").addEventListener("click", () => {
+      selezionaTabPaziente("neuro");
+    });
+
+    document.getElementById("btn-nuovo-esame-neuro").addEventListener("click", async () => {
+      if (!idSchedaAperta) return;
+      const risposta = await chiamaApi(`/api/clinica/${idSchedaAperta}/neurofisiologia`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data_esame: new Date().toISOString().slice(0, 10) }),
+      });
+      if (risposta.ok) {
+        const nuovo = await risposta.json();
+        await caricaListaNeuro(idSchedaAperta);
+        apriEditorNeuro(nuovo);
+      }
+    });
+
+    formNeuro.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!esameNeuroApertoId) return;
+
+      const payload = {
+        data_esame: formNeuro.elements.data_esame.value,
+        sede_esecuzione: formNeuro.elements.sede_esecuzione.value.trim(),
+        note: formNeuro.elements.note.value.trim(),
+        dati: raccogliDatiNeuro(),
+      };
+      const risposta = await chiamaApi(`/api/neurofisiologia/${esameNeuroApertoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const corpo = await risposta.json();
+      messaggioNeuro.classList.remove("nascosto");
+      if (risposta.ok) {
+        messaggioNeuro.className = "ok";
+        messaggioNeuro.textContent = "Esame neurofisiologico salvato.";
+        await caricaListaNeuro(idSchedaAperta);
+      } else {
+        messaggioNeuro.className = "errore";
+        messaggioNeuro.textContent = "Errore: " + (corpo.errore || "salvataggio non riuscito");
+      }
+    });
+
+    btnEliminaNeuro.addEventListener("click", async () => {
+      if (!esameNeuroApertoId) return;
+      if (!btnEliminaNeuro.classList.contains("conferma")) {
+        btnEliminaNeuro.textContent = "Confermi l'eliminazione?";
+        btnEliminaNeuro.classList.add("conferma");
+        return;
+      }
+      const risposta = await chiamaApi(`/api/neurofisiologia/${esameNeuroApertoId}`, { method: "DELETE" });
+      ripristinaBtnEliminaNeuro();
+      if (risposta.ok) {
+        esameNeuroApertoId = null;
+        editorNeuro.classList.add("nascosto");
+        await caricaListaNeuro(idSchedaAperta);
+      }
+    });
+
+    document.getElementById("btn-chiudi-editor-neuro").addEventListener("click", () => {
+      editorNeuro.classList.add("nascosto");
+      esameNeuroApertoId = null;
+    });
+
+    document.getElementById("btn-chiudi-neuro").addEventListener("click", () => {
+      pannelloNeuro.classList.add("nascosto");
+    });
+
+    // ----- Visite: elenco e creazione -----
+
+    const pannelloVisita = document.getElementById("pannello-visita");
+    const formVisita = document.getElementById("form-visita");
+    const campiVisita = document.getElementById("campi-visita");
+    const messaggioVisita = document.getElementById("messaggio-visita");
+    const formNuovaVisita = document.getElementById("form-nuova-visita");
+
+    let visitaAperta = null;    // la visita caricata nell'editor
+    let mascheraAperta = null;  // la definizione della sua maschera
+
+    const ETICHETTE_TIPO = { prima_visita: "Prima visita", controllo: "Controllo" };
+    const ETICHETTE_SETTING = { ambulatorio: "Ambulatorio", day_hospital: "Day hospital" };
+
+    async function caricaVisite(pazienteId) {
+      const risposta = await chiamaApi("/api/visite?paziente_id=" + pazienteId);
+      const visite = await risposta.json();
+      const lista = document.getElementById("lista-visite");
+      lista.innerHTML = "";
+      document.getElementById("nessuna-visita")
+        .classList.toggle("nascosto", visite.length > 0);
+      for (const v of visite) {
+        const li = document.createElement("li");
+        const principale = document.createElement("strong");
+        principale.textContent = (ETICHETTE_TIPO[v.tipo] || v.tipo) + " — " + v.data_visita;
+        const dettagli = document.createElement("span");
+        dettagli.className = "dettagli";
+        dettagli.textContent = (ETICHETTE_SETTING[v.setting] || v.setting)
+          + " · " + (v.stato === "bozza" ? "BOZZA" : "completata");
+        li.append(principale, dettagli);
+        li.addEventListener("click", () => apriVisita(v.id));
+        lista.appendChild(li);
+      }
+    }
+
+    formNuovaVisita.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      if (!idSchedaAperta) return;
+      const f = formNuovaVisita.elements;
+      const risposta = await chiamaApi("/api/visite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paziente_id: idSchedaAperta,
+          tipo: f.tipo.value,
+          setting: f.setting.value,
+          data_visita: f.data_visita.value,
+        }),
+      });
+      const corpo = await risposta.json();
+      if (risposta.ok) {
+        caricaVisite(idSchedaAperta);
+        apriVisita(corpo.id); // si apre subito l'editor
+      }
+    });
+
+    // ----- Editor visita: form generato dalla maschera JSON -----
+
+    // Crea il controllo giusto per un campo della maschera.
+    // Il name e' "sezione.campo": univoco dentro il form.
+    function creaCampo(sezioneId, campo, valore) {
+      const label = document.createElement("label");
+      label.className = "larga";
+      if (campo.etichetta) label.append(campo.etichetta);
+
+      let controllo;
+      switch (campo.tipo) {
+        case "testo":
+          controllo = document.createElement("input");
+          controllo.type = "text";
+          controllo.name = sezioneId + "." + campo.id;
+          controllo.value = valore || "";
+          label.appendChild(controllo);
+          break;
+        case "data":
+          controllo = document.createElement("input");
+          controllo.type = "date";
+          controllo.name = sezioneId + "." + campo.id;
+          controllo.value = valore || "";
+          label.appendChild(controllo);
+          break;
+        case "numero":
+          controllo = document.createElement("input");
+          controllo.type = "number";
+          controllo.name = sezioneId + "." + campo.id;
+          controllo.value = valore || "";
+          label.appendChild(controllo);
+          break;
+        case "scelta":
+          controllo = document.createElement("select");
+          controllo.name = sezioneId + "." + campo.id;
+          for (const opzione of campo.opzioni || []) {
+            const opt = document.createElement("option");
+            opt.value = opzione;
+            opt.textContent = opzione;
+            controllo.appendChild(opt);
+          }
+          controllo.value = valore || "";
+          label.appendChild(controllo);
+          break;        default: // "testo_lungo"
+          const divWrapper = document.createElement("div");
+          divWrapper.className = "contenitore-textarea";
+
+          const ta = document.createElement("textarea");
+          ta.rows = 4;
+          ta.name = sezioneId + "." + campo.id;
+          ta.value = valore || "";
+
+          const selectFrasi = document.createElement("select");
+          selectFrasi.className = "select-frasi-ricorrenti";
+          selectFrasi.setAttribute("data-sezione-id", sezioneId); // Memorizziamo la sezione!
+
+          const optDefault = document.createElement("option");
+          optDefault.value = "";
+          optDefault.textContent = "⚡ Inserisci frase ricorrente...";
+          selectFrasi.appendChild(optDefault);
+
+          listaFrasiRapide.forEach(frase => {
+            // Mostra solo le frasi della sezione corrente o generali
+            const fraseSez = frase.sezione_id || "generale";
+            if (fraseSez === "generale" || fraseSez === sezioneId) {
+              const opt = document.createElement("option");
+              opt.value = frase.testo;
+              opt.textContent = frase.testo.length > 70 ? frase.testo.slice(0, 70) + "..." : frase.testo;
+              selectFrasi.appendChild(opt);
+            }
+          });
+
+          selectFrasi.addEventListener("change", () => {
+            if (selectFrasi.value) {
+              const spazio = ta.value ? "\n" : "";
+              ta.value += spazio + selectFrasi.value;
+              selectFrasi.value = "";
+              ta.dispatchEvent(new Event('input'));
+            }
+          });
+
+          // Bottone per salvare al volo (Fase 2)
+          const btnSalvaFrase = document.createElement("button");
+          btnSalvaFrase.type = "button";
+          btnSalvaFrase.className = "btn-salva-frase-al-volo";
+          btnSalvaFrase.textContent = "💾 Salva come frase rapida";
+          btnSalvaFrase.style.marginTop = "0.25rem";
+          btnSalvaFrase.style.fontSize = "0.78rem";
+          btnSalvaFrase.style.padding = "0.3rem 0.6rem";
+          btnSalvaFrase.style.background = "#4a5568";
+          btnSalvaFrase.style.border = "none";
+          btnSalvaFrase.style.color = "#fff";
+          btnSalvaFrase.style.borderRadius = "4px";
+          btnSalvaFrase.style.cursor = "pointer";
+          btnSalvaFrase.style.alignSelf = "flex-start";
+
+          btnSalvaFrase.addEventListener("click", async () => {
+            let testoDaSalvare = ta.value;
+            // Rimuove la sintesi scale automatica
+            const marcatoreInizio = "=== Sintesi Automatica Scale ===";
+            const marcatoreFine = "================================";
+            if (testoDaSalvare.includes(marcatoreInizio)) {
+              const idxInizio = testoDaSalvare.indexOf(marcatoreInizio);
+              const idxFine = testoDaSalvare.indexOf(marcatoreFine);
+              if (idxFine !== -1 && idxFine > idxInizio) {
+                const prima = testoDaSalvare.slice(0, idxInizio);
+                const dopo = testoDaSalvare.slice(idxFine + marcatoreFine.length);
+                testoDaSalvare = (prima + dopo).trim();
+              }
+            }
+            testoDaSalvare = testoDaSalvare.trim();
+            if (!testoDaSalvare) {
+              alert("Il testo da salvare è vuoto!");
+              return;
+            }
+            const risp = await chiamaApi("/api/frasi", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ testo: testoDaSalvare, sezione_id: sezioneId })
+            });
+            if (risp.ok) {
+              alert("Frase rapida registrata con successo!");
+              await ricaricaSelettoriFrasi();
+            } else {
+              alert("Impossibile salvare la frase.");
+            }
+          });
+
+          divWrapper.appendChild(ta);
+          divWrapper.appendChild(selectFrasi);
+          divWrapper.appendChild(btnSalvaFrase);
+          label.appendChild(divWrapper);
+          controllo = ta;
+          break;
+      }
+      return label;
+    }
+
+    // Crea ed inizializza un blocco per una scala clinica.
+    function creaScala(sezioneId, campo, valoriScala) {
+      const div = document.createElement("div");
+      div.className = "blocco-scala larga";
+
+      const h4 = document.createElement("h4");
+      h4.textContent = campo.definizione.titolo;
+      div.appendChild(h4);
+
+      const griglia = document.createElement("div");
+      griglia.className = "griglia-scala";
+
+      const definizioni = campo.definizione;
+      const voci = definizioni.voci || [];
+      const idScala = campo.id; // es. "alsfrs"
+
+      // Ricalcola il totale corrente della scala sommando i punteggi
+      const calcolaTotale = () => {
+        let tot = 0;
+        let compilati = 0;
+
+        if (idScala === "sara") {
+          // Calcolo custom SARA: item 1-4 singoli, item 5-8 bilaterali (media Sx e Dx)
+          const singleItems = ["gait", "stance", "sitting", "speech"];
+          const bilateralItems = [
+            ["finger_chase_sx", "finger_chase_dx"],
+            ["nose_finger_sx", "nose_finger_dx"],
+            ["hand_movements_sx", "hand_movements_dx"],
+            ["heel_shin_sx", "heel_shin_dx"]
+          ];
+          
+          let anyVal = false;
+          
+          for (const itemId of singleItems) {
+            const select = griglia.querySelector(`[name="${sezioneId}.${idScala}.${itemId}"]`);
+            if (select && select.value !== "") {
+              tot += parseFloat(select.value);
+              compilati++;
+              anyVal = true;
+            }
+          }
+          
+          for (const [leftId, rightId] of bilateralItems) {
+            const selectSx = griglia.querySelector(`[name="${sezioneId}.${idScala}.${leftId}"]`);
+            const selectDx = griglia.querySelector(`[name="${sezioneId}.${idScala}.${rightId}"]`);
+            
+            let vals = [];
+            if (selectSx && selectSx.value !== "") vals.push(parseFloat(selectSx.value));
+            if (selectDx && selectDx.value !== "") vals.push(parseFloat(selectDx.value));
+            
+            if (vals.length > 0) {
+              const media = vals.reduce((a, b) => a + b, 0) / vals.length;
+              tot += media;
+              compilati += vals.length;
+              anyVal = true;
+            }
+          }
+          
+          const spanTot = div.querySelector(".totale-scala-valore");
+          if (spanTot) {
+            const displayTot = Number.isInteger(tot) ? tot : tot.toFixed(1);
+            spanTot.textContent = anyVal ? `${displayTot} / ${definizioni.totale.max}` : `-- / ${definizioni.totale.max}`;
+          }
+          return;
+        }
+
+        // Calcolo totale standard
+        for (const voce of voci) {
+          const select = griglia.querySelector(`[name="${sezioneId}.${idScala}.${voce.id}"]`);
+          if (select && select.value !== "") {
+            tot += parseFloat(select.value);
+            compilati++;
+          }
+        }
+        const spanTot = div.querySelector(".totale-scala-valore");
+        if (spanTot) {
+          spanTot.textContent = compilati > 0 ? `${tot} / ${definizioni.totale.max}` : `-- / ${definizioni.totale.max}`;
+        }
+      };
+
+      for (const voce of voci) {
+        const riga = document.createElement("div");
+        riga.className = "riga-scala-voce";
+        riga.style.position = "relative"; // per il posizionamento del tooltip
+
+        const spanLabel = document.createElement("span");
+        spanLabel.className = "etichetta-scala";
+        spanLabel.textContent = voce.titolo;
+        spanLabel.style.display = "inline-flex";
+        spanLabel.style.alignItems = "center";
+
+        // Costruisci il tooltip di aiuto recuperando i dati da cacheAssociazioni (Fase 3)
+        const nomeScalaInAssociazioni = campo.scala || idScala;
+        const descrizioni = cacheAssociazioni.filter(a => a.scala === nomeScalaInAssociazioni && a.voce_id === voce.id);
+        if (descrizioni.length > 0) {
+          descrizioni.sort((a, b) => a.punteggio - b.punteggio);
+          
+          const infoIcon = document.createElement("span");
+          infoIcon.className = "info-icon-scala";
+          infoIcon.textContent = " ℹ️";
+          infoIcon.style.cursor = "help";
+          infoIcon.style.fontSize = "0.85rem";
+          infoIcon.style.color = "#1976d2";
+          infoIcon.style.marginLeft = "4px";
+          infoIcon.style.display = "inline-block";
+          infoIcon.style.position = "relative";
+          
+          const tooltip = document.createElement("div");
+          tooltip.className = "tooltip-scala";
+          tooltip.style.display = "none";
+          tooltip.style.position = "absolute";
+          tooltip.style.background = "#ffffff";
+          tooltip.style.border = "1px solid #cbd5e1";
+          tooltip.style.borderRadius = "6px";
+          tooltip.style.padding = "0.5rem 0.75rem";
+          tooltip.style.boxShadow = "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)";
+          tooltip.style.zIndex = "999";
+          tooltip.style.width = "260px";
+          tooltip.style.left = "20px";
+          tooltip.style.top = "-10px";
+          tooltip.style.fontSize = "0.78rem";
+          tooltip.style.color = "#334155";
+          tooltip.style.lineHeight = "1.3";
+          tooltip.style.fontWeight = "normal";
+          
+          const ul = document.createElement("ul");
+          ul.style.listStyle = "none";
+          ul.style.padding = "0";
+          ul.style.margin = "0";
+          
+          descrizioni.forEach(d => {
+            const li = document.createElement("li");
+            li.style.marginBottom = "0.25rem";
+            li.style.display = "flex";
+            li.style.gap = "0.4rem";
+            
+            const labelPunt = d.punteggio === 1.5 ? "1+" : d.punteggio.toString();
+            li.innerHTML = `<span style="font-weight: bold; color: #1e293b; min-width: 15px;">${labelPunt}:</span><span>${d.testo}</span>`;
+            ul.appendChild(li);
+          });
+          
+          tooltip.appendChild(ul);
+          infoIcon.appendChild(tooltip);
+          
+          infoIcon.addEventListener("mouseenter", () => {
+            tooltip.style.display = "block";
+          });
+          infoIcon.addEventListener("mouseleave", () => {
+            tooltip.style.display = "none";
+          });
+          
+          spanLabel.appendChild(infoIcon);
+        }
+
+        const select = document.createElement("select");
+        select.name = `${sezioneId}.${idScala}.${voce.id}`;
+
+        const optVuota = document.createElement("option");
+        optVuota.value = "";
+        optVuota.textContent = "- Seleziona -";
+        select.appendChild(optVuota);
+
+        // Supporto per opzioni custom (Fase 3) oppure loop min-max
+        if (voce.opzioni && voce.opzioni.length > 0) {
+          voce.opzioni.forEach(o => {
+            const opt = document.createElement("option");
+            opt.value = o.valore;
+            opt.textContent = o.etichetta;
+            select.appendChild(opt);
+          });
+        } else {
+          for (let i = voce.min; i <= voce.max; i++) {
+            const opt = document.createElement("option");
+            opt.value = i;
+            opt.textContent = i;
+            select.appendChild(opt);
+          }
+        }
+
+        if (valoriScala && valoriScala[voce.id] !== undefined) {
+          select.value = valoriScala[voce.id];
+        }
+
+        select.addEventListener("change", () => {
+          calcolaTotale();
+          
+          // Auto-calcolo PUMNS da MAS (Fase 3)
+          if (idScala === "mas") {
+            const mappingPumns = {
+              "arto_sup_dx": "arto_sup_spasticita_dx",
+              "arto_sup_sx": "arto_sup_spasticita_sx",
+              "arto_inf_dx": "arto_inf_spasticita_dx",
+              "arto_inf_sx": "arto_inf_spasticita_sx"
+            };
+            const pumnsVoceId = mappingPumns[voce.id];
+            if (pumnsVoceId) {
+              const selPumns = formVisita.elements[`${sezioneId}.pumns.${pumnsVoceId}`];
+              if (selPumns) {
+                const valMas = select.value;
+                if (valMas !== "") {
+                  const v = parseFloat(valMas);
+                  if (v <= 1) {
+                    selPumns.value = 0;
+                  } else if (v <= 3) {
+                    selPumns.value = 1;
+                  } else {
+                    selPumns.value = 2;
+                  }
+                } else {
+                  selPumns.value = "";
+                }
+                selPumns.dispatchEvent(new Event("change"));
+              }
+            }
+          }
+          
+          aggiornaTestoSintesiScale(sezioneId);
+        });
+
+        riga.appendChild(spanLabel);
+        riga.appendChild(select);
+        griglia.appendChild(riga);
+      }
+
+      div.appendChild(griglia);
+
+      // Alcune scale (es. MAS) non hanno un totale clinicamente sensato:
+      // il riquadro del totale si mostra solo se la scala ne definisce uno.
+      if (definizioni.totale) {
+        const totDiv = document.createElement("div");
+        totDiv.className = "totale-scala";
+        totDiv.innerHTML = `${definizioni.totale.etichetta}: <strong class="totale-scala-valore">-- / ${definizioni.totale.max}</strong>`;
+        div.appendChild(totDiv);
+
+        // Calcolo iniziale (se la visita e' riaperta o precompilata)
+        setTimeout(calcolaTotale, 0);
+      }
+
+      return div;
+    }
+
+    // Auto-generazione esame obiettivo / raccordo anamnestico dalle scale (Fase 2)
+    function aggiornaTestoSintesiScale(sezioneId) {
+      if (!mascheraAperta) return;
+      
+      const sezione = mascheraAperta.sezioni.find(s => s.id === sezioneId);
+      if (!sezione) return;
+      
+      let frasiGenerate = [];
+      
+      for (const campo of sezione.campi) {
+        if (campo.tipo === "scala" && campo.definizione) {
+          const idScala = campo.id; 
+          const nomeScalaInAssociazioni = campo.scala || idScala; 
+          
+          for (const voce of campo.definizione.voci) {
+            const controllo = formVisita.elements[`${sezioneId}.${idScala}.${voce.id}`];
+            if (controllo && controllo.value !== "") {
+              const punt = parseFloat(controllo.value);
+              
+              const assoc = cacheAssociazioni.find(a => 
+                a.scala === nomeScalaInAssociazioni && 
+                a.voce_id === voce.id && 
+                a.punteggio === punt
+              );
+              
+              if (assoc && assoc.testo.trim() !== "") {
+                frasiGenerate.push(assoc.testo.trim());
+              }
+            }
+          }
+        }
+      }
+      
+      if (frasiGenerate.length === 0) return;
+      
+      const sintesiParagrafo = frasiGenerate.join("; ") + ".";
+      const textareaTesto = formVisita.elements[`${sezioneId}.testo`];
+      if (!textareaTesto) return;
+      
+      const valoreCorrente = textareaTesto.value;
+      const marcatoreInizio = "=== Sintesi Automatica Scale ===";
+      const marcatoreFine = "================================";
+      const bloccoGenerato = `${marcatoreInizio}\n${sintesiParagrafo}\n${marcatoreFine}`;
+      
+      if (valoreCorrente.includes(marcatoreInizio)) {
+        const idxInizio = valoreCorrente.indexOf(marcatoreInizio);
+        const idxFine = valoreCorrente.indexOf(marcatoreFine);
+        
+        if (idxFine !== -1 && idxFine > idxInizio) {
+          const prima = valoreCorrente.slice(0, idxInizio);
+          const dopo = valoreCorrente.slice(idxFine + marcatoreFine.length);
+          textareaTesto.value = (prima + bloccoGenerato + dopo).replace(/\n\n+/g, "\n\n").trim();
+        } else {
+          textareaTesto.value = (valoreCorrente + "\n\n" + bloccoGenerato).trim();
+        }
+      } else {
+        if (valoreCorrente.trim() === "") {
+          textareaTesto.value = bloccoGenerato;
+        } else {
+          textareaTesto.value = bloccoGenerato + "\n\n" + valoreCorrente;
+        }
+      }
+      
+      textareaTesto.dispatchEvent(new Event('input'));
+    }
+
+    // Costruisce tutte le sezioni della maschera dentro #campi-visita.
+    function costruisciCampiVisita(maschera, dati) {
+      campiVisita.innerHTML = "";
+      for (const sezione of maschera.sezioni) {
+        const fieldset = document.createElement("fieldset");
+        const legend = document.createElement("legend");
+        legend.textContent = sezione.titolo;
+        fieldset.appendChild(legend);
+
+        const valori = dati[sezione.id] || {};
+        for (const campo of sezione.campi) {
+          if (campo.tipo === "scala") {
+            if (campo.definizione) {
+              fieldset.appendChild(creaScala(sezione.id, campo, valori[campo.id]));
+            }
+            continue;
+          }
+          fieldset.appendChild(creaCampo(sezione.id, campo, valori[campo.id]));
+        }
+        campiVisita.appendChild(fieldset);
+      }
+    }
+
+    // Rilegge i valori dal form nella stessa struttura {sezione: {campo: valore}}.
+    function raccogliDatiVisita(maschera) {
+      const dati = {};
+      for (const sezione of maschera.sezioni) {
+        dati[sezione.id] = {};
+        for (const campo of sezione.campi) {
+          if (campo.tipo === "scala") {
+            const valoriScala = {};
+            if (campo.definizione) {
+              for (const voce of campo.definizione.voci) {
+                const controllo = formVisita.elements[`${sezione.id}.${campo.id}.${voce.id}`];
+                if (controllo && controllo.value !== "") {
+                  valoriScala[voce.id] = parseFloat(controllo.value);
+                }
+              }
+            }
+            dati[sezione.id][campo.id] = valoriScala;
+            continue;
+          }
+          const controllo = formVisita.elements[sezione.id + "." + campo.id];
+          if (controllo) dati[sezione.id][campo.id] = controllo.value.trim();
+        }
+      }
+      dati._medici = mediciSelezionatiVisita;
+      return dati;
+    }
+
+    async function apriVisita(id) {
+      const rispostaVisita = await chiamaApi("/api/visite/" + id);
+      if (!rispostaVisita.ok) return;
+      const visita = await rispostaVisita.json();
+
+      const rispostaMaschera = await chiamaApi("/api/maschere/" + visita.maschera);
+      if (!rispostaMaschera.ok) return;
+      const maschera = await rispostaMaschera.json();
+
+      visitaAperta = visita;
+      mascheraAperta = maschera;
+      const nascita = formScheda.elements.data_nascita.value;
+      const etaAllaVisita = calcolaEta(nascita, visita.data_visita);
+      document.getElementById("titolo-visita").textContent =
+        (ETICHETTE_TIPO[visita.tipo] || visita.tipo) + " del " + visita.data_visita + 
+        (etaAllaVisita !== "" ? ` (Età: ${etaAllaVisita} anni)` : "");
+      document.getElementById("visita-stato").textContent = visita.stato;
+      document.getElementById("visita-maschera").textContent = visita.maschera;
+      formVisita.elements.setting.value = visita.setting;
+      formVisita.elements.data_visita.value = visita.data_visita;
+      
+      // Carica i medici associati (Fase 3)
+      mediciSelezionatiVisita = (visita.dati && visita.dati._medici) || [];
+      await caricaListaMediciGlobale();
+      renderMediciSelezionati();
+
+      costruisciCampiVisita(maschera, visita.dati || {});
+
+      // Carica i template Word ed inseriscili nel menu di scelta
+      try {
+        const rispTemplates = await chiamaApi("/api/templates");
+        if (rispTemplates.ok) {
+          const templates = await rispTemplates.json();
+          const selectTemp = document.getElementById("select-template");
+          selectTemp.innerHTML = "";
+          for (const t of templates) {
+            const opt = document.createElement("option");
+            opt.value = t;
+            opt.textContent = t;
+            selectTemp.appendChild(opt);
+          }
+          // Mostra la sezione esportazione se c'e' almeno un template
+          document.getElementById("blocco-esportazione").classList.toggle("nascosto", templates.length === 0);
+        }
+      } catch (err) {
+        console.error("Errore caricamento templates", err);
+      }
+
+      // Carica gli allegati PDF per questa visita (Fase 2)
+      try {
+        const listaPdf = document.getElementById("lista-allegati-pdf");
+        const nessunPdf = document.getElementById("nessun-allegato-pdf");
+        listaPdf.innerHTML = "";
+        
+        const allegati = (visita.dati && visita.dati._allegati) || [];
+        nessunPdf.classList.toggle("nascosto", allegati.length > 0);
+        
+        allegati.forEach(filePdf => {
+          const li = document.createElement("li");
+          li.style.display = "flex";
+          li.style.justifyContent = "space-between";
+          li.style.alignItems = "center";
+          li.style.gap = "0.5rem";
+          li.style.padding = "0.4rem 0.6rem";
+          li.style.background = "#f1f5f9";
+          li.style.border = "1px solid #cbd5e1";
+          li.style.borderRadius = "6px";
+          li.style.marginBottom = "0.4rem";
+          
+          const urlPdf = `/api/visite/${visita.id}/allegati/${encodeURIComponent(filePdf)}`;
+
+          const a = document.createElement("a");
+          a.href = urlPdf;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = "📄 " + filePdf + " (Apri nel browser)";
+          a.style.color = "#1e88e5";
+          a.style.textDecoration = "none";
+          a.style.fontWeight = "bold";
+
+          const azioniPdf = document.createElement("div");
+          azioniPdf.style.display = "flex";
+          azioniPdf.style.gap = "0.4rem";
+          azioniPdf.style.alignItems = "center";
+
+          const aDown = document.createElement("a");
+          aDown.href = urlPdf + "?download=1";
+          aDown.textContent = "⬇ Scarica";
+          aDown.style.fontSize = "0.8rem";
+          aDown.style.color = "#17567a";
+          aDown.style.textDecoration = "none";
+
+          const btnDelPdf = document.createElement("button");
+          btnDelPdf.type = "button";
+          btnDelPdf.textContent = "✕";
+          btnDelPdf.title = "Rimuovi PDF";
+          btnDelPdf.style.background = "#9c2b23";
+          btnDelPdf.style.padding = "0.2rem 0.45rem";
+          btnDelPdf.style.fontSize = "0.78rem";
+          btnDelPdf.addEventListener("click", async () => {
+            if (!confirm(`Rimuovere l'allegato "${filePdf}"?`)) return;
+            const rDel = await chiamaApi(urlPdf, { method: "DELETE" });
+            if (rDel.ok) apriVisita(visita.id);
+          });
+
+          azioniPdf.append(aDown, btnDelPdf);
+          li.append(a, azioniPdf);
+          listaPdf.appendChild(li);
+        });
+        
+        document.getElementById("blocco-allegati-pdf").classList.remove("nascosto");
+      } catch (err) {
+        console.error("Errore caricamento allegati PDF", err);
+      }
+
+      ripristinaBtnEliminaVisita();
+      messaggioVisita.classList.add("nascosto");
+      pannelloVisita.classList.remove("nascosto");
+      pannelloVisita.scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function salvaVisita(stato) {
+      if (!visitaAperta) return;
+      const risposta = await chiamaApi("/api/visite/" + visitaAperta.id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dati: raccogliDatiVisita(mascheraAperta),
+          stato: stato,
+          setting: formVisita.elements.setting.value,
+          data_visita: formVisita.elements.data_visita.value,
+        }),
+      });
+      const corpo = await risposta.json();
+
+      messaggioVisita.classList.remove("nascosto");
+      if (risposta.ok) {
+        visitaAperta = corpo;
+        document.getElementById("visita-stato").textContent = corpo.stato;
+        messaggioVisita.className = "ok";
+        messaggioVisita.textContent =
+          stato === "completata" ? "Visita completata." : "Bozza salvata.";
+        caricaVisite(idSchedaAperta);
+      } else {
+        messaggioVisita.className = "errore";
+        messaggioVisita.textContent = "Errore: " + (corpo.errore || "salvataggio non riuscito");
+      }
+    }
+
+    formVisita.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      salvaVisita("bozza");
+    });
+
+    document.getElementById("btn-completa-visita")
+      .addEventListener("click", () => salvaVisita("completata"));
+
+    document.getElementById("btn-chiudi-visita").addEventListener("click", () => {
+      pannelloVisita.classList.add("nascosto");
+      document.getElementById("blocco-esportazione").classList.add("nascosto");
+      visitaAperta = null;
+    });
+
+    // Esportazione in Word (Step E)
+    document.getElementById("btn-esporta-word").addEventListener("click", async () => {
+      if (!visitaAperta) return;
+      const selectTemp = document.getElementById("select-template");
+      const templateScelto = selectTemp.value;
+      if (!templateScelto) {
+        alert("Scegli un template prima di esportare.");
+        return;
+      }
+
+      // Salva come bozza prima di procedere con l'esportazione
+      await salvaVisita("bozza");
+
+      messaggioVisita.classList.remove("nascosto");
+      messaggioVisita.className = "ok";
+      messaggioVisita.textContent = "Generazione documento Word in corso...";
+
+      const risposta = await chiamaApi(`/api/visite/${visitaAperta.id}/esporta`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ template: templateScelto })
+      });
+      if (risposta.ok) {
+        const blob = await risposta.blob();
+        const nomeFile = risposta.headers.get("X-Filename") || `referto_${visitaAperta.data_visita}.docx`;
+        scaricaBlob(blob, nomeFile);
+        messaggioVisita.className = "ok";
+        messaggioVisita.textContent = `Referto "${nomeFile}" scaricato sul PC. Clicca sul file scaricato per aprirlo in Word.`;
+      } else {
+        let errMsg = "impossibile generare il file.";
+        try {
+          const corpo = await risposta.json();
+          if (corpo.errore) errMsg = corpo.errore;
+        } catch (_) {}
+        messaggioVisita.className = "errore";
+        messaggioVisita.textContent = "Errore durante l'esportazione: " + errMsg;
+      }
+    });
+
+    // Eliminazione visita: stessa conferma in due clic dei pazienti.
+    const btnEliminaVisita = document.getElementById("btn-elimina-visita");
+
+    function ripristinaBtnEliminaVisita() {
+      btnEliminaVisita.textContent = "Elimina visita";
+      btnEliminaVisita.classList.remove("conferma");
+    }
+
+    btnEliminaVisita.addEventListener("click", async () => {
+      if (!visitaAperta) return;
+      if (!btnEliminaVisita.classList.contains("conferma")) {
+        btnEliminaVisita.textContent = "Confermi l'eliminazione?";
+        btnEliminaVisita.classList.add("conferma");
+        return;
+      }
+      const risposta = await chiamaApi("/api/visite/" + visitaAperta.id, { method: "DELETE" });
+      ripristinaBtnEliminaVisita();
+      if (risposta.ok) {
+        pannelloVisita.classList.add("nascosto");
+        document.getElementById("blocco-esportazione").classList.add("nascosto");
+        visitaAperta = null;
+        caricaVisite(idSchedaAperta);
+      }
+    });
+
+    // ----- Nuovo paziente -----
+
+    document.getElementById("btn-nuovo").addEventListener("click", () => {
+      chiudiSchedaPaziente();
+      pannelloNuovo.classList.remove("nascosto");
+      aggiornaStatoVuoto();
+      formNuovo.querySelector("input").focus();
+    });
+
+    document.getElementById("btn-annulla").addEventListener("click", () => {
+      pannelloNuovo.classList.add("nascosto");
+      formNuovo.reset();
+      formNuovo.elements.consenso.dispatchEvent(new Event("change"));
+      messaggio.classList.add("nascosto");
+      document.getElementById("btn-forza").classList.add("nascosto");
+      aggiornaStatoVuoto();
+    });
+
+    const btnForza = document.getElementById("btn-forza");
+
+    async function inviaNuovoPaziente(forza) {
+      // FormData raccoglie i valori dei campi; li convertiamo in oggetto.
+      const dati = Object.fromEntries(new FormData(formNuovo));
+      if (forza) dati.forza = true; // "so che sembra un duplicato: crealo"
+
+      const risposta = await chiamaApi("/api/pazienti", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dati),
+      });
+      const corpo = await risposta.json();
+
+      messaggio.classList.remove("nascosto");
+      // Il pulsante "Crea comunque" resta visibile solo se il server
+      // ha appena segnalato un possibile omonimo.
+      btnForza.classList.toggle("nascosto", !corpo.possibile_duplicato);
+
+      if (risposta.ok) {
+        messaggio.className = "ok";
+        messaggio.textContent = "Paziente salvato. ID assegnato: " + corpo.id;
+        formNuovo.reset();
+        formNuovo.elements.consenso.dispatchEvent(new Event("change"));
+        cerca(); // aggiorna subito la lista
+      } else if (corpo.possibile_duplicato) {
+        messaggio.className = "errore";
+        messaggio.textContent = corpo.errore
+          + '. Se non e’ la stessa persona, premi "Crea comunque".';
+      } else {
+        messaggio.className = "errore";
+        messaggio.textContent = "Errore: " + (corpo.errore || "salvataggio non riuscito");
+      }
+    }
+
+    formNuovo.addEventListener("submit", (evento) => {
+      // Impedisce il comportamento predefinito del form (ricaricare la
+      // pagina): inviamo noi i dati con fetch.
+      evento.preventDefault();
+      inviaNuovoPaziente(false);
+    });
+
+    btnForza.addEventListener("click", () => inviaNuovoPaziente(true));
+
+    // Gestione allegati PDF all'interno delle visite (Fase 2)
+    const inputAllegatoPdf = document.getElementById("input-allegato-pdf");
+    const btnSelezionaPdf = document.getElementById("btn-seleziona-pdf");
+    
+    if (btnSelezionaPdf && inputAllegatoPdf) {
+      btnSelezionaPdf.addEventListener("click", () => inputAllegatoPdf.click());
+      
+      inputAllegatoPdf.addEventListener("change", async () => {
+        const file = inputAllegatoPdf.files[0];
+        if (!file) return;
+        
+        if (!visitaAperta) {
+          alert("Nessuna visita aperta a cui associare l'allegato.");
+          return;
+        }
+        
+        const formData = new FormData();
+        formData.append("file", file);
+        
+        const risposta = await chiamaApi(`/api/visite/${visitaAperta.id}/allegati`, {
+          method: "POST",
+          body: formData
+        });
+        
+        if (risposta.ok) {
+          inputAllegatoPdf.value = "";
+          alert("File PDF allegato con successo!");
+          apriVisita(visitaAperta.id);
+        } else {
+          const err = await risposta.json();
+          alert("Errore nel caricamento dell'allegato: " + (err.errore || "impossibile allegare il file."));
+        }
+      });
+    }
+
+    // ----- Gestione Medici (Fase 3) -----
+    let listaMediciGlobale = [];
+    
+    async function caricaListaMediciGlobale() {
+      try {
+        const risp = await chiamaApi("/api/medici");
+        if (risp.ok) {
+          listaMediciGlobale = await risp.json();
+          const select = document.getElementById("select-medici-visita");
+          if (select) {
+            select.innerHTML = '<option value="">⚡ Seleziona medico per aggiungere...</option>';
+            listaMediciGlobale.forEach(m => {
+              const opt = document.createElement("option");
+              opt.value = m.nome;
+              opt.textContent = m.nome;
+              select.appendChild(opt);
+            });
+          }
+        }
+      } catch (e) {
+        console.error("Errore caricamento medici:", e);
+      }
+    }
+
+    function renderMediciSelezionati() {
+      const container = document.getElementById("lista-medici-selezionati");
+      if (!container) return;
+      container.innerHTML = "";
+      if (mediciSelezionatiVisita.length === 0) {
+        container.innerHTML = '<span style="font-style: italic; color: #64748b; font-size: 0.85rem;">Nessun medico selezionato.</span>';
+        return;
+      }
+      mediciSelezionatiVisita.forEach(nome => {
+        const badge = document.createElement("span");
+        badge.className = "tag-medico";
+        badge.style.background = "#e0f2fe";
+        badge.style.color = "#0369a1";
+        badge.style.border = "1px solid #bae6fd";
+        badge.style.borderRadius = "4px";
+        badge.style.padding = "0.25rem 0.5rem";
+        badge.style.fontSize = "0.82rem";
+        badge.style.fontWeight = "500";
+        badge.style.display = "inline-flex";
+        badge.style.alignItems = "center";
+        badge.style.gap = "0.3rem";
+        badge.textContent = nome;
+
+        const btnRemove = document.createElement("span");
+        btnRemove.textContent = "✕";
+        btnRemove.style.cursor = "pointer";
+        btnRemove.style.color = "#ef4444";
+        btnRemove.style.fontWeight = "bold";
+        btnRemove.addEventListener("click", () => {
+          mediciSelezionatiVisita = mediciSelezionatiVisita.filter(x => x !== nome);
+          renderMediciSelezionati();
+        });
+        badge.appendChild(btnRemove);
+        container.appendChild(badge);
+      });
+    }
+
+    document.getElementById("select-medici-visita").addEventListener("change", (e) => {
+      const nome = e.target.value;
+      if (nome && !mediciSelezionatiVisita.includes(nome)) {
+        mediciSelezionatiVisita.push(nome);
+        renderMediciSelezionati();
+      }
+      e.target.value = "";
+    });
+
+    document.getElementById("btn-nuovo-medico-al-volo").addEventListener("click", async () => {
+      const nome = prompt("Inserisci il nome e cognome del nuovo medico:");
+      if (!nome) return;
+      const nomePulito = nome.trim();
+      if (!nomePulito) return;
+
+      try {
+        const risp = await chiamaApi("/api/medici", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nome: nomePulito })
+        });
+        if (risp.ok) {
+          const nuovoMed = await risp.json();
+          await caricaListaMediciGlobale();
+          if (!mediciSelezionatiVisita.includes(nuovoMed.nome)) {
+            mediciSelezionatiVisita.push(nuovoMed.nome);
+            renderMediciSelezionati();
+          }
+        } else {
+          const err = await risp.json();
+          alert("Errore: " + err.errore);
+        }
+      } catch (err) {
+        alert("Errore di connessione: " + err.message);
+      }
+    });
+
+    // ----- Sicurezza Personale (Cambio Password + 2FA TOTP) -----
+
+    function aggiornaStatoSicurezzaUI() {
+      if (!utenteCorrente) return;
+      const attiva = !!utenteCorrente.totp_attivo;
+      document.getElementById("stato-2fa-label").textContent = attiva ? "ATTIVA ✓" : "Non attiva (opzionale)";
+      document.getElementById("blocco-2fa-non-attiva").classList.toggle("nascosto", attiva);
+      document.getElementById("blocco-2fa-attiva").classList.toggle("nascosto", !attiva);
+      document.getElementById("box-setup-2fa").classList.add("nascosto");
+      document.getElementById("messaggio-2fa").classList.add("nascosto");
+    }
+
+    document.getElementById("form-cambia-password").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      const msg = document.getElementById("messaggio-password");
+      msg.classList.remove("nascosto");
+      if (f.nuova_password.value !== f.conferma_password.value) {
+        msg.className = "errore";
+        msg.textContent = "Le due nuove password non coincidono.";
+        return;
+      }
+      const risp = await chiamaApi("/api/auth/cambia-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          password_attuale: f.password_attuale.value,
+          nuova_password: f.nuova_password.value,
+        }),
+      });
+      const corpo = await risp.json();
+      if (risp.ok) {
+        msg.className = "ok";
+        msg.textContent = "Password aggiornata con successo!";
+        e.target.reset();
+        if (utenteCorrente) utenteCorrente.deve_cambiare_password = false;
+        document.getElementById("banner-cambio-pw").classList.add("nascosto");
+      } else {
+        msg.className = "errore";
+        msg.textContent = "Errore: " + (corpo.errore || "impossibile aggiornare la password");
+      }
+    });
+
+    document.getElementById("btn-prepara-2fa").addEventListener("click", async () => {
+      const risp = await chiamaApi("/api/auth/2fa/prepara", { method: "POST" });
+      if (!risp.ok) return;
+      const dati = await risp.json();
+      document.getElementById("img-qr-2fa").src = dati.qr_svg_data_uri || "";
+      document.getElementById("codice-segreto-2fa").textContent = dati.secret;
+      document.getElementById("box-setup-2fa").classList.remove("nascosto");
+    });
+
+    document.getElementById("form-attiva-2fa").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const codice = e.target.elements.codice.value.trim();
+      const risp = await chiamaApi("/api/auth/2fa/attiva", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codice }),
+      });
+      const corpo = await risp.json();
+      const msg = document.getElementById("messaggio-2fa");
+      msg.classList.remove("nascosto");
+      if (risp.ok) {
+        if (utenteCorrente) utenteCorrente.totp_attivo = true;
+        e.target.reset();
+        aggiornaStatoSicurezzaUI();
+        msg.classList.remove("nascosto");
+        msg.className = "ok";
+        msg.textContent = "Verifica a due fattori (2FA) attivata con successo!";
+      } else {
+        msg.className = "errore";
+        msg.textContent = "Errore: " + (corpo.errore || "codice non valido");
+      }
+    });
+
+    document.getElementById("form-disattiva-2fa").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const password = e.target.elements.password.value;
+      const risp = await chiamaApi("/api/auth/2fa/disattiva", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const corpo = await risp.json();
+      const msg = document.getElementById("messaggio-2fa");
+      msg.classList.remove("nascosto");
+      if (risp.ok) {
+        if (utenteCorrente) utenteCorrente.totp_attivo = false;
+        e.target.reset();
+        aggiornaStatoSicurezzaUI();
+        msg.classList.remove("nascosto");
+        msg.className = "ok";
+        msg.textContent = "Verifica a due fattori (2FA) disattivata.";
+      } else {
+        msg.className = "errore";
+        msg.textContent = "Errore: " + (corpo.errore || "impossibile disattivare 2FA");
+      }
+    });
+
+    // ----- Gestione Utenti & Audit Log (solo Admin) -----
+
+    async function caricaUtentiAdmin() {
+      if (!utenteCorrente || utenteCorrente.ruolo !== "admin") return;
+      const risp = await chiamaApi("/api/utenti");
+      if (!risp.ok) return;
+      const utenti = await risp.json();
+      const tbody = document.getElementById("corpo-tabella-utenti");
+      tbody.innerHTML = "";
+
+      utenti.forEach(u => {
+        const tr = document.createElement("tr");
+        const celle = [
+          u.username,
+          u.nome_completo,
+          u.ruolo === "admin" ? "Admin" : "Medico",
+          u.attivo ? "Attivo" : "Disattivato",
+          u.totp_attivo ? "Attiva ✓" : "No",
+          u.ultimo_accesso || "Mai",
+        ];
+        celle.forEach((val, idx) => {
+          const td = document.createElement("td");
+          if (idx === 0) {
+            const strong = document.createElement("strong");
+            strong.textContent = val;
+            td.appendChild(strong);
+          } else {
+            td.textContent = val;
+          }
+          tr.appendChild(td);
+        });
+        const tdAz = document.createElement("td");
+        tdAz.style.display = "flex";
+        tdAz.style.gap = "0.35rem";
+        tdAz.style.flexWrap = "wrap";
+
+        const btnRuolo = document.createElement("button");
+        btnRuolo.type = "button";
+        btnRuolo.textContent = u.ruolo === "admin" ? "→ Medico" : "→ Admin";
+        btnRuolo.style.fontSize = "0.78rem";
+        btnRuolo.style.padding = "0.25rem 0.5rem";
+        btnRuolo.style.background = "#475569";
+        btnRuolo.addEventListener("click", async () => {
+          const nuovoRuolo = u.ruolo === "admin" ? "medico" : "admin";
+          const r = await chiamaApi("/api/utenti/" + u.id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ruolo: nuovoRuolo }),
+          });
+          if (!r.ok) {
+            const err = await r.json();
+            alert("Errore: " + err.errore);
+          }
+          caricaUtentiAdmin();
+        });
+
+        const btnStato = document.createElement("button");
+        btnStato.type = "button";
+        btnStato.textContent = u.attivo ? "Disattiva" : "Riattiva";
+        btnStato.style.fontSize = "0.78rem";
+        btnStato.style.padding = "0.25rem 0.5rem";
+        btnStato.style.background = u.attivo ? "#9c2b23" : "#2e7d32";
+        btnStato.addEventListener("click", async () => {
+          const r = await chiamaApi("/api/utenti/" + u.id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ attivo: !u.attivo }),
+          });
+          if (!r.ok) {
+            const err = await r.json();
+            alert("Errore: " + err.errore);
+          }
+          caricaUtentiAdmin();
+        });
+
+        const btnReset = document.createElement("button");
+        btnReset.type = "button";
+        btnReset.textContent = "Reset PW";
+        btnReset.style.fontSize = "0.78rem";
+        btnReset.style.padding = "0.25rem 0.5rem";
+        btnReset.style.background = "#b3661e";
+        btnReset.addEventListener("click", async () => {
+          const nuova = prompt(`Inserisci una nuova password temporanea (min 10 caratteri) per ${u.username}:`);
+          if (!nuova) return;
+          const r = await chiamaApi(`/api/utenti/${u.id}/reset-password`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: nuova }),
+          });
+          const corpo = await r.json();
+          if (r.ok) alert("Password temporanea aggiornata.");
+          else alert("Errore: " + (corpo.errore || "reset fallito"));
+        });
+
+        tdAz.append(btnRuolo, btnStato, btnReset);
+        tr.appendChild(tdAz);
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("form-nuovo-utente").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      const risp = await chiamaApi("/api/utenti", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nome_completo: f.nome_completo.value.trim(),
+          username: f.username.value.trim().toLowerCase(),
+          ruolo: f.ruolo.value,
+          password: f.password.value,
+        }),
+      });
+      const corpo = await risp.json();
+      const msg = document.getElementById("messaggio-utenti");
+      msg.classList.remove("nascosto");
+      if (risp.ok) {
+        msg.className = "ok";
+        msg.textContent = `Utente "${corpo.username}" creato con successo.`;
+        e.target.reset();
+        caricaUtentiAdmin();
+        caricaAuditAdmin();
+      } else {
+        msg.className = "errore";
+        msg.textContent = "Errore: " + (corpo.errore || "impossibile creare l'utente");
+      }
+    });
+
+    async function caricaAuditAdmin() {
+      if (!utenteCorrente || utenteCorrente.ruolo !== "admin") return;
+      const risp = await chiamaApi("/api/audit");
+      if (!risp.ok) return;
+      const eventi = await risp.json();
+      const tbody = document.getElementById("corpo-tabella-audit");
+      tbody.innerHTML = "";
+      eventi.forEach(ev => {
+        const tr = document.createElement("tr");
+        [ev.timestamp, ev.username || "-", ev.azione, ev.ip || "-", ev.dettaglio || ""].forEach(val => {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("btn-aggiorna-audit").addEventListener("click", caricaAuditAdmin);
+
+    // Scorciatoia desktop Ctrl+S per salvare il modulo attivo
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!schermataPazienti.classList.contains("nascosto")) {
+          if (!pannelloVisita.classList.contains("nascosto") && visitaAperta) {
+            salvaVisita("bozza");
+          } else if (idSchedaAperta && tabPazienteAttiva === "clinica") {
+            formClinica.requestSubmit();
+          } else if (idSchedaAperta && tabPazienteAttiva === "neuro" && esameNeuroApertoId) {
+            formNeuro.requestSubmit();
+          } else if (idSchedaAperta && tabPazienteAttiva === "anagrafica") {
+            formScheda.requestSubmit();
+          } else if (!pannelloNuovo.classList.contains("nascosto")) {
+            formNuovo.requestSubmit();
+          }
+        }
+      }
+    });
+
+    // Carica dati iniziali all'avvio
+    async function avvioApplicazione() {
+      const rMe = await chiamaApi("/api/auth/me");
+      if (rMe.ok) {
+        utenteCorrente = await rMe.json();
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && utenteCorrente.csrf_token) meta.setAttribute("content", utenteCorrente.csrf_token);
+        const tabUtenti = document.getElementById("sub-tab-utenti");
+        if (tabUtenti) tabUtenti.classList.toggle("nascosto", utenteCorrente.ruolo !== "admin");
+        if (utenteCorrente.deve_cambiare_password) {
+          cambiaSchermata("impostazioni");
+          cambiaSottoImpostazione("sicurezza");
+          return;
+        }
+      }
+      aggiornaStatoVuoto();
+      cerca();
+      await caricaFrasiRapide();
+      await caricaAssociazioni();
+    }
+
+    avvioApplicazione();
+  </script>
+</body>
+</html>

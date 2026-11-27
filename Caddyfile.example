@@ -1,0 +1,16 @@
+# Copia questo file in `Caddyfile` e sostituisci `ambu.tuodominio.it` con il tuo dominio reale.
+# Caddy ottiene e rinnova automaticamente il certificato HTTPS (Let's Encrypt).
+
+ambu.tuodominio.it {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "same-origin"
+        -Server
+    }
+
+    reverse_proxy webapp:8000
+}

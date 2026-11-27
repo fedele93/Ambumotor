@@ -1,0 +1,58 @@
+{
+  "nome": "mas",
+  "titolo": "MAS (Modified Ashworth Scale)",
+  "voci": [
+    {
+      "id": "arto_sup_dx",
+      "titolo": "Arto superiore destro",
+      "opzioni": [
+        { "valore": -1, "etichetta": "-1 (Ipotono)" },
+        { "valore": 0, "etichetta": "0 (Tono normale)" },
+        { "valore": 1, "etichetta": "1" },
+        { "valore": 1.5, "etichetta": "1+" },
+        { "valore": 2, "etichetta": "2" },
+        { "valore": 3, "etichetta": "3" },
+        { "valore": 4, "etichetta": "4" }
+      ]
+    },
+    {
+      "id": "arto_sup_sx",
+      "titolo": "Arto superiore sinistro",
+      "opzioni": [
+        { "valore": -1, "etichetta": "-1 (Ipotono)" },
+        { "valore": 0, "etichetta": "0 (Tono normale)" },
+        { "valore": 1, "etichetta": "1" },
+        { "valore": 1.5, "etichetta": "1+" },
+        { "valore": 2, "etichetta": "2" },
+        { "valore": 3, "etichetta": "3" },
+        { "valore": 4, "etichetta": "4" }
+      ]
+    },
+    {
+      "id": "arto_inf_dx",
+      "titolo": "Arto inferiore destro",
+      "opzioni": [
+        { "valore": -1, "etichetta": "-1 (Ipotono)" },
+        { "valore": 0, "etichetta": "0 (Tono normale)" },
+        { "valore": 1, "etichetta": "1" },
+        { "valore": 1.5, "etichetta": "1+" },
+        { "valore": 2, "etichetta": "2" },
+        { "valore": 3, "etichetta": "3" },
+        { "valore": 4, "etichetta": "4" }
+      ]
+    },
+    {
+      "id": "arto_inf_sx",
+      "titolo": "Arto inferiore sinistro",
+      "opzioni": [
+        { "valore": -1, "etichetta": "-1 (Ipotono)" },
+        { "valore": 0, "etichetta": "0 (Tono normale)" },
+        { "valore": 1, "etichetta": "1" },
+        { "valore": 1.5, "etichetta": "1+" },
+        { "valore": 2, "etichetta": "2" },
+        { "valore": 3, "etichetta": "3" },
+        { "valore": 4, "etichetta": "4" }
+      ]
+    }
+  ]
+}

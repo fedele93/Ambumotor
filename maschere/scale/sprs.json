@@ -1,0 +1,20 @@
+{
+  "nome": "sprs",
+  "titolo": "SPRS (Spastic Paraplegia Rating Scale)",
+  "voci": [
+    { "id": "distanza_cammino", "titolo": "1. Distanza di cammino", "min": 0, "max": 4 },
+    { "id": "qualita_deambulazione", "titolo": "2. Qualità della deambulazione", "min": 0, "max": 4 },
+    { "id": "velocita_cammino_corsa", "titolo": "3. Velocità del cammino/corsa", "min": 0, "max": 4 },
+    { "id": "salire_scale", "titolo": "4. Salire le scale", "min": 0, "max": 4 },
+    { "id": "alzarsi_sedia", "titolo": "5. Alzarsi da una sedia", "min": 0, "max": 4 },
+    { "id": "stazione_eretta", "titolo": "6. Stazione eretta", "min": 0, "max": 4 },
+    { "id": "spasticita_adduttori_anca", "titolo": "7. Spasticità adduttori dell'anca", "min": 0, "max": 4 },
+    { "id": "spasticita_flessori_ginocchio", "titolo": "8. Spasticità flessori del ginocchio", "min": 0, "max": 4 },
+    { "id": "spasticita_estensori_caviglia", "titolo": "9. Spasticità flessori plantari (caviglia)", "min": 0, "max": 4 },
+    { "id": "ipostenia_flessori_anca", "titolo": "10. Ipostenia flessori dell'anca", "min": 0, "max": 4 },
+    { "id": "ipostenia_estensori_caviglia", "titolo": "11. Ipostenia estensori della caviglia (dorsiflessori)", "min": 0, "max": 4 },
+    { "id": "sensibilita_vibratoria", "titolo": "12. Sensibilità vibratoria (pallestesia)", "min": 0, "max": 4 },
+    { "id": "funzione_vescicale", "titolo": "13. Funzione vescicale", "min": 0, "max": 4 }
+  ],
+  "totale": { "etichetta": "Totale SPRS Score", "max": 52 }
+}

@@ -1,0 +1,39 @@
+{
+  "nome": "pumns",
+  "titolo": "Penn Upper Motor Neuron Scale (PUMNS)",
+  "voci": [
+    { "id": "bulbare_jaw_jerk", "titolo": "Bulbare: Riflesso masseterino", "min": 0, "max": 1 },
+    { "id": "bulbare_facial_reflex", "titolo": "Bulbare: Riflesso orbicolare bocca / nasopalpebrale", "min": 0, "max": 1 },
+    { "id": "bulbare_palmomental", "titolo": "Bulbare: Segno palmomentoniero", "min": 0, "max": 1 },
+    { "id": "bulbare_cns_ls", "titolo": "Bulbare: Labilità emotiva (CNS-LS >= 13)", "min": 0, "max": 1 },
+    
+    { "id": "arto_sup_tricipitale_dx", "titolo": "Arto Sup DX: Riflesso tricipitale", "min": 0, "max": 1 },
+    { "id": "arto_sup_bicipitale_dx", "titolo": "Arto Sup DX: Riflesso bicipitale", "min": 0, "max": 1 },
+    { "id": "arto_sup_flessori_dita_dx", "titolo": "Arto Sup DX: Flessori dita", "min": 0, "max": 1 },
+    { "id": "arto_sup_hoffmann_dx", "titolo": "Arto Sup DX: Hoffmann", "min": 0, "max": 1 },
+    { "id": "arto_sup_clono_dx", "titolo": "Arto Sup DX: Clono", "min": 0, "max": 1 },
+    { "id": "arto_sup_spasticita_dx", "titolo": "Arto Sup DX: Spasticità (Ashworth 0-2)", "min": 0, "max": 2 },
+    
+    { "id": "arto_sup_tricipitale_sx", "titolo": "Arto Sup SX: Riflesso tricipitale", "min": 0, "max": 1 },
+    { "id": "arto_sup_bicipitale_sx", "titolo": "Arto Sup SX: Riflesso bicipitale", "min": 0, "max": 1 },
+    { "id": "arto_sup_flessori_dita_sx", "titolo": "Arto Sup SX: Flessori dita", "min": 0, "max": 1 },
+    { "id": "arto_sup_hoffmann_sx", "titolo": "Arto Sup SX: Hoffmann", "min": 0, "max": 1 },
+    { "id": "arto_sup_clono_sx", "titolo": "Arto Sup SX: Clono", "min": 0, "max": 1 },
+    { "id": "arto_sup_spasticita_sx", "titolo": "Arto Sup SX: Spasticità (Ashworth 0-2)", "min": 0, "max": 2 },
+    
+    { "id": "arto_inf_rotuleo_dx", "titolo": "Arto Inf DX: Riflesso rotuleo", "min": 0, "max": 1 },
+    { "id": "arto_inf_adduzione_dx", "titolo": "Arto Inf DX: Adduzione crociata", "min": 0, "max": 1 },
+    { "id": "arto_inf_achilleo_dx", "titolo": "Arto Inf DX: Riflesso achilleo", "min": 0, "max": 1 },
+    { "id": "arto_inf_babinski_dx", "titolo": "Arto Inf DX: Babinski", "min": 0, "max": 1 },
+    { "id": "arto_inf_clono_dx", "titolo": "Arto Inf DX: Clono", "min": 0, "max": 1 },
+    { "id": "arto_inf_spasticita_dx", "titolo": "Arto Inf DX: Spasticità (Ashworth 0-2)", "min": 0, "max": 2 },
+    
+    { "id": "arto_inf_rotuleo_sx", "titolo": "Arto Inf SX: Riflesso rotuleo", "min": 0, "max": 1 },
+    { "id": "arto_inf_adduzione_sx", "titolo": "Arto Inf SX: Adduzione crociata", "min": 0, "max": 1 },
+    { "id": "arto_inf_achilleo_sx", "titolo": "Arto Inf SX: Riflesso achilleo", "min": 0, "max": 1 },
+    { "id": "arto_inf_babinski_sx", "titolo": "Arto Inf SX: Babinski", "min": 0, "max": 1 },
+    { "id": "arto_inf_clono_sx", "titolo": "Arto Inf SX: Clono", "min": 0, "max": 1 },
+    { "id": "arto_inf_spasticita_sx", "titolo": "Arto Inf SX: Spasticità (Ashworth 0-2)", "min": 0, "max": 2 }
+  ],
+  "totale": { "etichetta": "Totale PUMNS Score", "max": 32 }
+}

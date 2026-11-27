@@ -1,0 +1,5 @@
+flask>=3.1
+docxtpl>=0.20
+segno>=1.6
+gunicorn>=23.0; sys_platform != "win32"
+waitress>=3.0; sys_platform == "win32"

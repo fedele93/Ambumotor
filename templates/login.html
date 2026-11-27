@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Accesso — Ambumotoneurone</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="manifest" href="/manifest.json">
+</head>
+<body class="auth-body">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1>Ambumotoneurone</h1>
+      <p>Ambulatorio Malattie del Motoneurone &middot; Accesso riservato</p>
+    </div>
+
+    {% if sessione_scaduta %}
+    <div class="auth-alert avviso">
+      Sessione scaduta per inattività. Effettua nuovamente l'accesso.
+    </div>
+    {% endif %}
+
+    <div id="auth-errore" class="auth-alert errore nascosto"></div>
+
+    <form id="form-login" class="auth-form">
+      <label>Nome utente
+        <input type="text" name="username" autocomplete="username" autofocus required placeholder="es. dr.rossi">
+      </label>
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required placeholder="••••••••••">
+      </label>
+      <label id="blocco-totp" class="nascosto">Codice verifica 2FA (6 cifre — Authenticator)
+        <input type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="123456">
+      </label>
+      <button type="submit" id="btn-login" class="btn-auth-submit">Accedi</button>
+    </form>
+
+    <p class="auth-footer">
+      Connessione protetta &middot; Timeout automatico inattività attivo
+    </p>
+  </div>
+
+  <script>
+    const formLogin = document.getElementById("form-login");
+    const boxErrore = document.getElementById("auth-errore");
+    const bloccoTotp = document.getElementById("blocco-totp");
+    const btnLogin = document.getElementById("btn-login");
+
+    formLogin.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      boxErrore.classList.add("nascosto");
+      btnLogin.disabled = true;
+      btnLogin.textContent = "Verifica in corso...";
+
+      try {
+        const payload = {
+          username: formLogin.elements.username.value.trim(),
+          password: formLogin.elements.password.value,
+          totp_code: formLogin.elements.totp_code.value.trim(),
+        };
+        const risp = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const dati = await risp.json();
+
+        if (risp.ok && dati.richiede_totp) {
+          bloccoTotp.classList.remove("nascosto");
+          formLogin.elements.totp_code.focus();
+          btnLogin.disabled = false;
+          btnLogin.textContent = "Verifica codice 2FA";
+          return;
+        }
+
+        if (risp.ok && dati.successo) {
+          window.location.href = "/";
+          return;
+        }
+
+        if (dati.richiede_totp) {
+          bloccoTotp.classList.remove("nascosto");
+        }
+        boxErrore.textContent = dati.errore || "Accesso non riuscito";
+        boxErrore.classList.remove("nascosto");
+      } catch (err) {
+        boxErrore.textContent = "Impossibile contattare il server. Riprova tra qualche istante.";
+        boxErrore.classList.remove("nascosto");
+      } finally {
+        btnLogin.disabled = false;
+        if (btnLogin.textContent === "Verifica in corso...") {
+          btnLogin.textContent = "Accedi";
+        }
+      }
+    });
+  </script>
+</body>
+</html>

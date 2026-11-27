@@ -1,0 +1,19 @@
+{
+  "nome": "plsfrs",
+  "titolo": "PLSFRS (Primary Lateral Sclerosis Functional Rating Scale)",
+  "voci": [
+    { "id": "linguaggio", "titolo": "1. Linguaggio (Speech)", "min": 0, "max": 6 },
+    { "id": "salivazione", "titolo": "2. Salivazione (Salivation)", "min": 0, "max": 6 },
+    { "id": "deglutizione", "titolo": "3. Deglutizione (Swallowing)", "min": 0, "max": 6 },
+    { "id": "scrittura", "titolo": "4. Scrittura (Handwriting)", "min": 0, "max": 6 },
+    { "id": "tagliare_cibo", "titolo": "5. Tagliare cibo e usare utensili", "min": 0, "max": 6 },
+    { "id": "vestirsi_igiene", "titolo": "6. Vestirsi ed igiene personale", "min": 0, "max": 6 },
+    { "id": "girarsi_letto", "titolo": "7. Girarsi nel letto e sistemare coperte", "min": 0, "max": 6 },
+    { "id": "deambulazione", "titolo": "8. Deambulazione (Walking)", "min": 0, "max": 6 },
+    { "id": "salire_scale", "titolo": "9. Salire le scale", "min": 0, "max": 6 },
+    { "id": "dispnea", "titolo": "10. Dispnea (Dyspnea)", "min": 0, "max": 6 },
+    { "id": "ortopnea", "titolo": "11. Ortopnea (Orthopnea)", "min": 0, "max": 4 },
+    { "id": "insufficienza_respiratoria", "titolo": "12. Insufficienza respiratoria (supporto ventilatorio)", "min": 0, "max": 4 }
+  ],
+  "totale": { "etichetta": "Totale PLSFRS Score", "max": 68 }
+}

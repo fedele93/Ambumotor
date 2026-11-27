@@ -1,0 +1,29 @@
+services:
+  webapp:
+    build: .
+    container_name: ambumotoneurone-webapp
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./dati_server:/data
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ambumotoneurone-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - webapp
+
+volumes:
+  caddy_data:
+  caddy_config:

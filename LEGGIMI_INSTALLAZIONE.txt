@@ -1,0 +1,24 @@
+AMBUMOTONEURONE WEB APP — INSTALLAZIONE SU PC WINDOWS
+=====================================================
+
+Nessun privilegio di Amministratore richiesto.
+Non serve installare Python ne' avere connessione a Internet.
+
+COME INSTALLARE:
+1. Estrai l'intera cartella dello ZIP dove preferisci (es. C:\Ambumotoneurone o sul Desktop).
+   ATTENZIONE: non lanciare i file direttamente dentro lo ZIP senza estrarlo!
+2. Fai doppio clic su:  installa_windows.bat
+3. Attendi ~20-30 secondi: verra' configurato l'ambiente e creato il collegamento
+   "Ambumotoneurone" sul Desktop.
+
+COME AVVIARE OGNI GIORNO:
+- Doppio clic sul collegamento "Ambumotoneurone" sul Desktop (oppure "avvia_webapp.bat").
+- Si aprira' automaticamente il browser (Chrome/Edge) sull'applicazione.
+- Al primo accesso crea il tuo account Amministratore (username e password min. 10 caratteri).
+- Quando hai finito di lavorare, chiudi la finestrella nera del server.
+
+DOVE SONO SALVATI I DATI:
+- Tutti i database (anagrafica.db, clinica.db, utenti.db), gli allegati PDF e i backup
+  automatici vivono nella cartella di installazione.
+- Se vuoi trasferire i tuoi pazienti da un vecchio PC, copia i file anagrafica.db e
+  clinica.db (e l'eventuale cartella allegati_pdf) dentro questa cartella prima di avviare.

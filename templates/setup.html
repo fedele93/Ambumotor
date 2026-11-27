@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Configurazione iniziale — Ambumotoneurone</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="auth-body">
+  <div class="auth-card">
+    <div class="auth-header">
+      <h1>Configurazione iniziale</h1>
+      <p>Crea il primo account <strong>Amministratore</strong> per proteggere l'accesso alla Web App.</p>
+    </div>
+
+    <div id="setup-errore" class="auth-alert errore nascosto"></div>
+
+    <form id="form-setup" class="auth-form">
+      <label>Nome e Cognome
+        <input type="text" name="nome_completo" required autofocus placeholder="es. Dr. Fedele Luisi">
+      </label>
+      <label>Nome utente (minuscolo, senza spazi)
+        <input type="text" name="username" required pattern="[a-z0-9._-]{3,32}" placeholder="es. admin">
+      </label>
+      <label>Password (minimo 10 caratteri)
+        <input type="password" name="password" required minlength="10" autocomplete="new-password" placeholder="Almeno 10 caratteri">
+      </label>
+      <label>Conferma password
+        <input type="password" name="password_conferma" required minlength="10" autocomplete="new-password" placeholder="Ripeti la password">
+      </label>
+      <button type="submit" id="btn-setup" class="btn-auth-submit">Crea Amministratore e Accedi</button>
+    </form>
+
+    <p class="auth-footer">
+      Questa schermata si disattiva automaticamente dopo la creazione del primo amministratore.
+    </p>
+  </div>
+
+  <script>
+    const formSetup = document.getElementById("form-setup");
+    const boxErrore = document.getElementById("setup-errore");
+    const btnSetup = document.getElementById("btn-setup");
+
+    formSetup.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      boxErrore.classList.add("nascosto");
+
+      const pw = formSetup.elements.password.value;
+      const pw2 = formSetup.elements.password_conferma.value;
+      if (pw !== pw2) {
+        boxErrore.textContent = "Le due password non coincidono.";
+        boxErrore.classList.remove("nascosto");
+        return;
+      }
+
+      btnSetup.disabled = true;
+      btnSetup.textContent = "Creazione in corso...";
+
+      try {
+        const risp = await fetch("/api/auth/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nome_completo: formSetup.elements.nome_completo.value.trim(),
+            username: formSetup.elements.username.value.trim().toLowerCase(),
+            password: pw,
+          }),
+        });
+        const dati = await risp.json();
+        if (risp.ok && dati.successo) {
+          window.location.href = "/";
+          return;
+        }
+        boxErrore.textContent = dati.errore || "Impossibile creare l'account.";
+        boxErrore.classList.remove("nascosto");
+      } catch (err) {
+        boxErrore.textContent = "Errore di connessione al server.";
+        boxErrore.classList.remove("nascosto");
+      } finally {
+        btnSetup.disabled = false;
+        btnSetup.textContent = "Crea Amministratore e Accedi";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "Ambumotoneurone — Gestione Ambulatorio",
+  "short_name": "Ambumotoneurone",
+  "description": "Web App clinica per l'ambulatorio malattie del motoneurone",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f0f3f7",
+  "theme_color": "#17567a",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

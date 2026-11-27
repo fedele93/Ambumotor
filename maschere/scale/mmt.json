@@ -1,0 +1,19 @@
+{
+  "nome": "mmt",
+  "titolo": "MMT (Manual Muscle Testing - MRC 0-5)",
+  "voci": [
+    { "id": "abduzione_spalla_dx", "titolo": "Abduzione spalla DX", "min": 0, "max": 5 },
+    { "id": "abduzione_spalla_sx", "titolo": "Abduzione spalla SX", "min": 0, "max": 5 },
+    { "id": "flessione_gomito_dx", "titolo": "Flessione gomito DX", "min": 0, "max": 5 },
+    { "id": "flessione_gomito_sx", "titolo": "Flessione gomito SX", "min": 0, "max": 5 },
+    { "id": "estensione_polso_dx", "titolo": "Estensione polso DX", "min": 0, "max": 5 },
+    { "id": "estensione_polso_sx", "titolo": "Estensione polso SX", "min": 0, "max": 5 },
+    { "id": "flessione_anca_dx", "titolo": "Flessione anca DX", "min": 0, "max": 5 },
+    { "id": "flessione_anca_sx", "titolo": "Flessione anca SX", "min": 0, "max": 5 },
+    { "id": "estensione_ginocchio_dx", "titolo": "Estensione ginocchio DX", "min": 0, "max": 5 },
+    { "id": "estensione_ginocchio_sx", "titolo": "Estensione ginocchio SX", "min": 0, "max": 5 },
+    { "id": "dorsiflessione_caviglia_dx", "titolo": "Dorsiflessione caviglia DX", "min": 0, "max": 5 },
+    { "id": "dorsiflessione_caviglia_sx", "titolo": "Dorsiflessione caviglia SX", "min": 0, "max": 5 }
+  ],
+  "totale": { "etichetta": "Totale MMT (MRC Sum Score)", "max": 60 }
+}
